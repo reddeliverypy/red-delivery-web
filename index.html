@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Red Delivery · Entrar</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <div class="barra"><div class="marca">Red <span>Delivery</span></div></div>
+
+  <main class="contenedor angosto">
+    <div class="tarjeta">
+      <h1>Entrar</h1>
+      <p class="ayuda">Para comercios y administración. Los drivers usan la app del celular.</p>
+      <form id="form">
+        <label for="mail">Mail</label>
+        <input id="mail" type="email" autocomplete="username" required>
+        <label for="clave">Contraseña</label>
+        <input id="clave" type="password" autocomplete="current-password" required>
+        <div id="error" class="error"></div>
+        <p><button class="boton ancho" id="entrar">Entrar</button></p>
+      </form>
+    </div>
+  </main>
+
+  <script type="module">
+    import { sb, mensajeError } from './config.js';
+
+    const $ = id => document.getElementById(id);
+
+    async function seguir() {
+      const { data: { user } } = await sb.auth.getUser();
+      if (!user) return;
+      const { data: perfil } = await sb.from('perfiles').select('rol').eq('id', user.id).single();
+      if (perfil?.rol === 'driver') {
+        $('error').textContent = 'Esta cuenta es de driver: usá la app del celular.';
+        await sb.auth.signOut();
+        return;
+      }
+      location.href = perfil?.rol === 'admin' ? 'admin.html' : 'comercio.html';
+    }
+
+    $('form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      $('error').textContent = '';
+      $('entrar').disabled = true;
+      const { error } = await sb.auth.signInWithPassword({ email: $('mail').value.trim(), password: $('clave').value });
+      $('entrar').disabled = false;
+      if (error) { $('error').textContent = mensajeError(error); return; }
+      seguir();
+    });
+
+    seguir();
+  </script>
+</body>
+</html>

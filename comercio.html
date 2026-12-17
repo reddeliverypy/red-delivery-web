@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Red Delivery · Comercio</title>
+  <link rel="stylesheet" href="estilos.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+  <div class="barra">
+    <div class="marca">Red <span>Delivery</span></div>
+    <select id="comercio" style="width:auto;max-width:260px"></select>
+    <div class="espacio"></div>
+    <span id="usuario" class="ayuda"></span>
+    <button class="boton sec chico" id="salir">Salir</button>
+  </div>
+
+  <main class="contenedor">
+    <div id="aviso" class="tarjeta oculto"></div>
+
+    <div class="fila" style="align-items:flex-start">
+      <!-- Nuevo pedido -->
+      <section class="tarjeta" style="flex:1 1 300px;max-width:380px">
+        <h2>Nuevo pedido</h2>
+        <form id="form">
+          <label for="cliente">Nombre del cliente</label>
+          <input id="cliente" maxlength="80" required>
+          <label for="telefono">Teléfono del cliente <span class="ayuda">(opcional)</span></label>
+          <input id="telefono" maxlength="30" inputmode="tel">
+          <label for="monto">Monto del pedido (Gs.)</label>
+          <input id="monto" inputmode="numeric" placeholder="Ej.: 85.000" required>
+          <label>¿Cómo paga el cliente?</label>
+          <div class="opciones">
+            <label><input type="radio" name="pago" value="pagado" checked> Ya pagó</label>
+            <label><input type="radio" name="pago" value="efectivo"> Efectivo al driver</label>
+          </div>
+          <div id="ayuda-pago" class="ayuda"></div>
+          <label for="notas">Notas para el driver <span class="ayuda">(opcional)</span></label>
+          <textarea id="notas" rows="2" maxlength="300"></textarea>
+          <div id="error" class="error"></div>
+          <p><button class="boton ancho" id="crear">Crear pedido</button></p>
+          <p class="ayuda">No hace falta la dirección: le mandás el link al cliente y él envía su ubicación.</p>
+        </form>
+      </section>
+
+      <!-- Pedidos -->
+      <section class="tarjeta" style="flex:2 1 420px">
+        <div class="pestanas">
+          <button class="boton sec chico activa" data-vista="curso">En curso <span id="n-curso"></span></button>
+          <button class="boton sec chico" data-vista="hoy">Terminados hoy <span id="n-hoy"></span></button>
+          <button class="boton sec chico" data-vista="cierres">Mis cierres</button>
+        </div>
+        <div id="lista"><div class="vacio">Cargando…</div></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="modal" class="fondo-modal oculto"><div class="modal" id="modal-cont"></div></div>
+
+  <script type="module" src="comercio.js"></script>
+</body>
+</html>

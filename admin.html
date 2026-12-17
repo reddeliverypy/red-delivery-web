@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Red Delivery · Administración</title>
+  <link rel="stylesheet" href="estilos.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+    th, td { text-align: left; padding: .5rem .4rem; border-top: 1px solid var(--borde); vertical-align: top; }
+    th { font-size: .8rem; color: var(--gris); border-top: 0; }
+    .num { text-align: right; white-space: nowrap; }
+    .resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+    .resumen .tarjeta { margin: 0; text-align: center; }
+    .resumen b { display: block; font-size: 1.5rem; }
+    .ficha { background: var(--fondo); border-radius: 10px; padding: .75rem; margin-top: .5rem; }
+    .scroll { overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <div class="barra">
+    <div class="marca">Red <span>Delivery</span> <span class="ayuda" style="font-weight:600">· Administración</span></div>
+    <div class="espacio"></div>
+    <a href="comercio.html" class="ayuda">Ver como comercio</a>
+    <span id="usuario" class="ayuda"></span>
+    <button class="boton sec chico" id="salir">Salir</button>
+  </div>
+  <main class="contenedor" style="max-width:1200px">
+    <div class="pestanas" style="flex-wrap:wrap">
+      <button class="boton sec chico activa" data-vista="vivo">En vivo</button>
+      <button class="boton sec chico" data-vista="drivers">Drivers <span id="n-drivers"></span></button>
+      <button class="boton sec chico" data-vista="comercios">Comercios</button>
+      <button class="boton sec chico" data-vista="cierres">Cierres <span id="n-cierres"></span></button>
+      <button class="boton sec chico" data-vista="pagos">Pagos a drivers <span id="n-pagos"></span></button>
+      <button class="boton sec chico" data-vista="ajustes">Ajustes</button>
+    </div>
+    <div id="vista"><div class="vacio">Cargando…</div></div>
+  </main>
+  <div id="modal" class="fondo-modal oculto"><div class="modal" id="modal-cont"></div></div>
+  <script type="module" src="admin.js"></script>
+</body>
+</html>
