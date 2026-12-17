@@ -99,3 +99,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--naranja); b
 .pestanas button { flex: 0 0 auto; }
 .pestanas button.activa, .pestanas button.activa:hover { background: var(--texto); color: var(--blanco); border-color: var(--texto); }
 .oculto { display: none !important; }
+
+/* Mis cierres: resumen en 3 columnas y tabla de detalle */
+.resumen-cierre { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .6rem 0; text-align: center; }
+.resumen-cierre > div { background: var(--blanco); border: 1px solid var(--borde); border-radius: 10px; padding: .5rem .3rem; }
+.resumen-cierre b { display: block; font-size: 1.1rem; margin-top: .15rem; }
+.detalle-cierre { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: .4rem; }
+.detalle-cierre th { color: var(--gris); font-size: .8rem; text-align: left; font-weight: 600; padding: .35rem .5rem; white-space: nowrap; }
+.detalle-cierre td { padding: .4rem .5rem; border-top: 1px solid var(--borde); white-space: nowrap; }
+.detalle-cierre .num { text-align: right; }
+.detalle-cierre tr.total td { border-top: 2px solid var(--borde); }
+@media (max-width: 520px) { .resumen-cierre b { font-size: .95rem; } }

@@ -152,18 +152,18 @@ const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 function tablaDetalle(pedidos) {
   const tEnvio = pedidos.reduce((s, p) => s + p.envio, 0);
   const tServ = pedidos.reduce((s, p) => s + p.comision_comercio, 0);
-  return `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.9rem;margin-top:.4rem">
-    <tr style="color:var(--gris);font-size:.8rem;text-align:left"><th>Pedido</th><th>Entregado</th><th>Km</th>
-      <th style="text-align:right">Envío</th><th style="text-align:right">Servicio Red Delivery</th><th style="text-align:right">Total</th></tr>
-    ${pedidos.map(p => `<tr style="border-top:1px solid var(--borde)">
+  return `<div style="overflow-x:auto"><table class="detalle-cierre">
+    <tr><th>Pedido</th><th>Entregado</th><th class="num">Km</th>
+      <th class="num">Envío</th><th class="num">Servicio</th><th class="num">Total</th></tr>
+    ${pedidos.map(p => `<tr>
       <td>#${p.numero} · ${esc(p.cliente_nombre)}</td>
       <td>${new Date(p.entregado_en).toLocaleString('es-PY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
-      <td>${String(p.distancia_km).replace('.', ',')}</td>
-      <td style="text-align:right">${gs(p.envio)}</td><td style="text-align:right">${gs(p.comision_comercio)}</td>
-      <td style="text-align:right"><b>${gs(p.envio + p.comision_comercio)}</b></td></tr>`).join('')}
-    <tr style="border-top:2px solid var(--borde)"><td colspan="3"><b>Total</b></td>
-      <td style="text-align:right"><b>${gs(tEnvio)}</b></td><td style="text-align:right"><b>${gs(tServ)}</b></td>
-      <td style="text-align:right"><b>${gs(tEnvio + tServ)}</b></td></tr>
+      <td class="num">${String(p.distancia_km).replace('.', ',')}</td>
+      <td class="num">${gs(p.envio)}</td><td class="num">${gs(p.comision_comercio)}</td>
+      <td class="num"><b>${gs(p.envio + p.comision_comercio)}</b></td></tr>`).join('')}
+    <tr class="total"><td colspan="3"><b>Total</b></td>
+      <td class="num"><b>${gs(tEnvio)}</b></td><td class="num"><b>${gs(tServ)}</b></td>
+      <td class="num"><b>${gs(tEnvio + tServ)}</b></td></tr>
   </table></div>`;
 }
 
@@ -196,10 +196,10 @@ async function pintarCierres() {
       + <b>${gs(ajustes?.comision_comercio)} de servicio</b> de Red Delivery. Tenés ${ajustes?.horas_para_rendir} h para transferir; si no, no se pueden pedir drivers hasta ponerse al día.</p>
     <div class="tarjeta" style="background:var(--fondo);margin-bottom:.75rem">
       <b>Acumulado para el próximo cierre</b> · ${plural(sinCerrar.length, 'pedido', 'pedidos')}
-      <div class="fila" style="margin-top:.4rem;text-align:center">
-        <div><span class="ayuda">Envíos</span><br><b>${gs(sEnvio)}</b></div>
-        <div><span class="ayuda">Servicio Red Delivery</span><br><b>${gs(sServ)}</b></div>
-        <div><span class="ayuda">Total</span><br><b style="font-size:1.15rem">${gs(sEnvio + sServ)}</b></div>
+      <div class="resumen-cierre">
+        <div><span class="ayuda">Envíos</span><b>${gs(sEnvio)}</b></div>
+        <div><span class="ayuda">Servicio Red Delivery</span><b>${gs(sServ)}</b></div>
+        <div><span class="ayuda">Total a rendir</span><b style="color:var(--naranja-osc)">${gs(sEnvio + sServ)}</b></div>
       </div>
       ${sinCerrar.length ? tablaDetalle(sinCerrar) : ''}
     </div>
