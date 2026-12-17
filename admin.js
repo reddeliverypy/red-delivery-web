@@ -87,10 +87,14 @@ async function enVivo() {
       <div class="tarjeta"><b>${entregados.length}</b><span class="ayuda">entregados hoy</span></div>
       <div class="tarjeta"><b>${gs(ganancia)}</b><span class="ayuda">ganancia de hoy</span></div>`;
     $('lista-vivo').innerHTML = ped.data.length ? `<div class="scroll"><table>
-      <tr><th>#</th><th>Local</th><th>Cliente</th><th>Estado</th><th>Driver</th><th class="num">Hace</th></tr>
+      <tr><th>#</th><th>Local</th><th>Cliente</th><th>Estado</th><th>Driver</th><th class="num">Hace</th><th></th></tr>
       ${ped.data.map(p => `<tr><td>${p.numero}</td><td>${esc(p.comercios?.nombre)}</td><td>${esc(p.cliente_nombre)}</td>
         <td><span class="pastilla ${p.estado}">${ESTADOS[p.estado]}</span></td><td>${esc(p.drivers?.nombre || '—')}</td>
-        <td class="num">${minutos(p.creado_en)} min</td></tr>`).join('')}</table></div>`
+        <td class="num">${minutos(p.creado_en)} min</td>
+        <td style="white-space:nowrap">
+          ${['driver_asignado', 'en_local'].includes(p.estado) ? `<button class="boton sec chico" data-liberar="${p.id}" data-num="${p.numero}">Liberar</button>` : ''}
+          <button class="boton sec chico" style="color:var(--rojo)" data-cancelar="${p.id}" data-num="${p.numero}">Cancelar</button>
+        </td></tr>`).join('')}</table></div>`
       : '<div class="vacio">No hay pedidos en curso.</div>';
 
     capa.clearLayers();
@@ -101,6 +105,23 @@ async function enVivo() {
       L.circleMarker([u.lat, u.lng], { radius: 8, color: '#1C7C54', fillOpacity: 1 }).addTo(capa)
         .bindTooltip(`${nombres[u.driver_id].nombre} · hace ${minutos(u.actualizado_en)} min`));
   };
+  $('lista-vivo').onclick = async ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.liberar) {
+      const motivo = prompt(`Liberar el pedido #${b.dataset.num}: se le saca al driver y se busca otro.\nMotivo (queda registrado):`, 'El driver no aparece');
+      if (motivo === null) return;
+      const { error: e } = await sb.rpc('liberar_pedido', { p_pedido: b.dataset.liberar, p_motivo: motivo });
+      if (e) return error(e);
+    }
+    if (b.dataset.cancelar) {
+      const motivo = prompt(`Cancelar el pedido #${b.dataset.num}. No se cobra al comercio ni se paga al driver.\nMotivo (lo ven el comercio y el cliente):`, '');
+      if (motivo === null) return;
+      const { error: e } = await sb.rpc('admin_cancelar_pedido', { p_pedido: b.dataset.cancelar, p_motivo: motivo });
+      if (e) return error(e);
+    }
+    cargar();
+  };
+
   await cargar();
   setTimeout(() => mapa?.invalidateSize(), 50);
   reloj = setInterval(cargar, 10000);
