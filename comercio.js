@@ -19,7 +19,7 @@ async function iniciar() {
 
   const [{ data: ajs }, { data: coms, error }] = await Promise.all([
     sb.from('ajustes').select('*').single(),
-    sb.from('comercios').select('id, nombre, estado, lat, lng').order('nombre'),
+    sb.from('comercios').select('id, nombre, estado, motivo_bloqueo, lat, lng').order('nombre'),
   ]);
   ajustes = ajs;
   comercios = coms || [];
@@ -43,8 +43,9 @@ async function iniciar() {
 
 function elegirComercio() {
   const avisos = [];
-  if (actual.estado !== 'activo') avisos.push(`El comercio está <b>${esc(actual.estado)}</b>: no se pueden crear pedidos.`);
-  if (actual.lat == null) avisos.push('Falta cargar la ubicación del local. Escribile a Red Delivery.');
+  if (actual.estado === 'pendiente') avisos.push('<b>Tu local está en revisión.</b> Te avisamos cuando esté activo; mientras tanto no se pueden pedir drivers.');
+  if (actual.estado === 'bloqueado') avisos.push(`<b>Tu local está bloqueado:</b> no se pueden pedir drivers. ${esc(actual.motivo_bloqueo || 'Comunicate con Red Delivery.')}`);
+  if (actual.lat == null && actual.estado === 'activo') avisos.push('Falta cargar la ubicación del local. Escribile a Red Delivery.');
   avisos.length ? avisar(avisos.join('<br>')) : $('aviso').classList.add('oculto');
   cargarPedidos();
 }

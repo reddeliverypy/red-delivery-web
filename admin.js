@@ -30,11 +30,13 @@ document.querySelectorAll('[data-vista]').forEach(b => b.addEventListener('click
 }));
 
 async function contadores() {
-  const [d, c, p] = await Promise.all([
+  const [d, c, p, co] = await Promise.all([
     sb.from('drivers').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
     sb.from('cierres').select('id', { count: 'exact', head: true }).in('estado', ['pendiente', 'vencido']),
     sb.from('pagos_driver').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
+    sb.from('comercios').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
   ]);
+  $('n-comercios').textContent = co.count ? `(${co.count})` : '';
   $('n-drivers').textContent = d.count ? `(${d.count})` : '';
   $('n-cierres').textContent = c.count ? `(${c.count})` : '';
   $('n-pagos').textContent = p.count ? `(${p.count})` : '';

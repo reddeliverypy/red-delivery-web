@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Red Delivery · Registrar mi local</title>
+  <link rel="stylesheet" href="estilos.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+  <div class="barra"><a href="index.html" class="marca" style="text-decoration:none">Red <span>Delivery</span></a></div>
+
+  <main class="contenedor angosto" style="max-width:520px">
+    <div class="tarjeta" id="formulario">
+      <h1>Registrar mi local</h1>
+      <p class="ayuda">Sin costo fijo: pagás solo por cada pedido que mandás. Revisamos tu registro y te avisamos cuando puedas empezar.</p>
+      <form id="form">
+        <h2 style="margin-top:1rem">Tu local</h2>
+        <label for="nombre">Nombre del local</label>
+        <input id="nombre" maxlength="80" required>
+        <label for="direccion">Dirección</label>
+        <input id="direccion" maxlength="150" required placeholder="Calle, número y ciudad">
+        <label for="telefono">Teléfono del local</label>
+        <input id="telefono" maxlength="30" inputmode="tel" required>
+        <label>¿Dónde está tu local? <span class="ayuda">(tocá en el mapa; ahí retiran los drivers)</span></label>
+        <button type="button" class="boton sec chico" id="gps">📍 Usar mi ubicación actual</button>
+        <div id="mapa" class="mapa"></div>
+
+        <h2 style="margin-top:1.2rem">Tu acceso</h2>
+        <label for="mail">Mail</label>
+        <input id="mail" type="email" autocomplete="username" required>
+        <label for="clave">Contraseña <span class="ayuda">(mínimo 8 caracteres)</span></label>
+        <input id="clave" type="password" autocomplete="new-password" minlength="8" required>
+        <label for="clave2">Repetí la contraseña</label>
+        <input id="clave2" type="password" autocomplete="new-password" minlength="8" required>
+
+        <div id="error" class="error"></div>
+        <p><button class="boton ancho" id="enviar">Registrar mi local</button></p>
+        <p class="ayuda">Al registrarte aceptás que Red Delivery guarde los datos de tu local y de los pedidos para prestar el servicio.</p>
+      </form>
+    </div>
+
+    <div class="tarjeta oculto" id="listo">
+      <h1>¡Listo! Revisá tu correo</h1>
+      <p>Te mandamos un mail a <b id="mail-enviado"></b>. Tocá el link para confirmar tu cuenta.</p>
+      <p>Después entrá con tu mail y contraseña. Vas a ver tu local <b>en revisión</b> hasta que lo activemos.</p>
+      <a class="boton ancho" href="index.html">Ir a entrar</a>
+    </div>
+  </main>
+
+  <script type="module">
+    import { sb, ASUNCION, BASE_WEB, mensajeError } from './config.js';
+    const $ = id => document.getElementById(id);
+
+    const mapa = L.map('mapa').setView(ASUNCION, 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
+    let pin = null;
+    const poner = (lat, lng, zoom) => {
+      if (pin) pin.setLatLng([lat, lng]); else pin = L.marker([lat, lng], { draggable: true }).addTo(mapa);
+      if (zoom) mapa.setView([lat, lng], zoom);
+    };
+    mapa.on('click', e => poner(e.latlng.lat, e.latlng.lng));
+
+    $('gps').onclick = () => {
+      if (!navigator.geolocation) return;
+      $('gps').disabled = true;
+      navigator.geolocation.getCurrentPosition(
+        p => { poner(p.coords.latitude, p.coords.longitude, 17); $('gps').disabled = false; },
+        () => { $('error').textContent = 'No pudimos leer tu ubicación. Tocá en el mapa dónde está tu local.'; $('gps').disabled = false; },
+        { enableHighAccuracy: true, timeout: 15000 });
+    };
+
+    $('form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      $('error').textContent = '';
+      if ($('clave').value !== $('clave2').value) { $('error').textContent = 'Las dos contraseñas no coinciden.'; return; }
+      if (!pin) { $('error').textContent = 'Marcá en el mapa dónde está tu local.'; return; }
+      const { lat, lng } = pin.getLatLng();
+      $('enviar').disabled = true;
+      const mail = $('mail').value.trim().toLowerCase();
+      const { error } = await sb.auth.signUp({
+        email: mail,
+        password: $('clave').value,
+        options: {
+          emailRedirectTo: BASE_WEB + 'index.html',
+          data: {
+            rol: 'comercio',
+            local: { nombre: $('nombre').value.trim(), direccion: $('direccion').value.trim(), telefono: $('telefono').value.trim(), lat, lng },
+          },
+        },
+      });
+      $('enviar').disabled = false;
+      if (error) { $('error').textContent = mensajeError(error); return; }
+      await sb.auth.signOut();
+      $('mail-enviado').textContent = mail;
+      $('formulario').classList.add('oculto');
+      $('listo').classList.remove('oculto');
+      window.scrollTo(0, 0);
+    });
+  </script>
+</body>
+</html>

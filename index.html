@@ -21,11 +21,16 @@
         <div id="error" class="error"></div>
         <p><button class="boton ancho" id="entrar">Entrar</button></p>
       </form>
+      <p style="text-align:center"><a href="#" id="olvide">Olvidé mi contraseña</a></p>
+    </div>
+    <div class="tarjeta" style="text-align:center">
+      <p style="margin-top:0"><b>¿Tenés un local de comida?</b><br><span class="ayuda">Pedí drivers con mochila térmica cuando los necesites.</span></p>
+      <a class="boton sec ancho" href="registro.html">Quiero registrar mi local</a>
     </div>
   </main>
 
   <script type="module">
-    import { sb, mensajeError } from './config.js';
+    import { sb, mensajeError, BASE_WEB } from './config.js';
 
     const $ = id => document.getElementById(id);
 
@@ -49,6 +54,15 @@
       $('entrar').disabled = false;
       if (error) { $('error').textContent = mensajeError(error); return; }
       seguir();
+    });
+
+    $('olvide').addEventListener('click', async ev => {
+      ev.preventDefault();
+      const mail = $('mail').value.trim();
+      if (!mail) { $('error').textContent = 'Escribí tu mail arriba y tocá de nuevo "Olvidé mi contraseña".'; return; }
+      const { error } = await sb.auth.resetPasswordForEmail(mail, { redirectTo: BASE_WEB + 'clave.html' });
+      $('error').innerHTML = error ? mensajeError(error)
+        : '<span class="ok">Si ese mail tiene cuenta, te llegó un correo para crear una contraseña nueva.</span>';
     });
 
     seguir();

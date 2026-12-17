@@ -7,7 +7,8 @@ export const SUPABASE_KEY = 'sb_publishable_po5w35hdoekktkPC63SCDA_71sZdJ8R';
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Dirección del link del cliente. Cuando tengamos el dominio pasa a ser https://reddelivery.com.py/p/
-export const BASE_LINK = location.origin + location.pathname.replace(/[^/]*$/, '') + 'p.html?c=';
+export const BASE_WEB = location.origin + location.pathname.replace(/[^/]*$/, '');
+export const BASE_LINK = BASE_WEB + 'p.html?c=';
 
 // Centro del mapa por defecto: Asunción
 export const ASUNCION = [-25.2865, -57.6470];
@@ -66,5 +67,9 @@ export function mensajeError(e) {
   if (/Invalid login credentials/i.test(m)) return 'Mail o contraseña incorrectos.';
   if (/Email not confirmed/i.test(m)) return 'Falta confirmar el mail.';
   if (/Failed to fetch|NetworkError/i.test(m)) return 'Sin conexión. Revisá internet y probá de nuevo.';
+  if (/User already registered/i.test(m)) return 'Ese mail ya tiene cuenta. Entrá con tu contraseña.';
+  if (/Password should be|at least 6/i.test(m)) return 'La contraseña tiene que tener al menos 6 caracteres.';
+  if (/rate limit|too many/i.test(m)) return 'Se enviaron demasiados correos. Probá de nuevo en un rato.';
+  if (/same.*password|different from the old/i.test(m)) return 'La contraseña nueva tiene que ser distinta de la anterior.';
   return m;
 }
