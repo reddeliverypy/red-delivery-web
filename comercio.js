@@ -145,27 +145,76 @@ function pintar() {
 }
 
 // Cierres cada 48 h: cuánto rinde el comercio (envío + servicio de cada pedido entregado)
+const cierresAbiertos = new Set();   // cierres con el detalle desplegado
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+// Tabla con el detalle pedido por pedido: envío + servicio de Red Delivery
+function tablaDetalle(pedidos) {
+  const tEnvio = pedidos.reduce((s, p) => s + p.envio, 0);
+  const tServ = pedidos.reduce((s, p) => s + p.comision_comercio, 0);
+  return `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.9rem;margin-top:.4rem">
+    <tr style="color:var(--gris);font-size:.8rem;text-align:left"><th>Pedido</th><th>Entregado</th><th>Km</th>
+      <th style="text-align:right">Envío</th><th style="text-align:right">Servicio Red Delivery</th><th style="text-align:right">Total</th></tr>
+    ${pedidos.map(p => `<tr style="border-top:1px solid var(--borde)">
+      <td>#${p.numero} · ${esc(p.cliente_nombre)}</td>
+      <td>${new Date(p.entregado_en).toLocaleString('es-PY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
+      <td>${String(p.distancia_km).replace('.', ',')}</td>
+      <td style="text-align:right">${gs(p.envio)}</td><td style="text-align:right">${gs(p.comision_comercio)}</td>
+      <td style="text-align:right"><b>${gs(p.envio + p.comision_comercio)}</b></td></tr>`).join('')}
+    <tr style="border-top:2px solid var(--borde)"><td colspan="3"><b>Total</b></td>
+      <td style="text-align:right"><b>${gs(tEnvio)}</b></td><td style="text-align:right"><b>${gs(tServ)}</b></td>
+      <td style="text-align:right"><b>${gs(tEnvio + tServ)}</b></td></tr>
+  </table></div>`;
+}
+
 async function pintarCierres() {
-  const { data, error } = await sb.from('cierres').select('*').eq('comercio_id', actual.id).order('numero', { ascending: false }).limit(50);
+  const campos = 'numero, cliente_nombre, entregado_en, distancia_km, envio, comision_comercio, cierre_id';
+  const [ci, sc] = await Promise.all([
+    sb.from('cierres').select('*').eq('comercio_id', actual.id).order('numero', { ascending: false }).limit(50),
+    sb.from('pedidos').select(campos).eq('comercio_id', actual.id).eq('estado', 'entregado').is('cierre_id', null).order('numero'),
+  ]);
   if (vista !== 'cierres') return;
-  if (error) { $('lista').innerHTML = `<div class="error">${esc(mensajeError(error))}</div>`; return; }
-  const { data: sinCerrar } = await sb.from('pedidos').select('envio, comision_comercio')
-    .eq('comercio_id', actual.id).eq('estado', 'entregado').is('cierre_id', null);
-  const acumulado = (sinCerrar || []).reduce((s, p) => s + p.envio + p.comision_comercio, 0);
+  if (ci.error) { $('lista').innerHTML = `<div class="error">${esc(mensajeError(ci.error))}</div>`; return; }
+  const data = ci.data;
+  const sinCerrar = sc.data || [];
+
+  // Detalle de los cierres desplegados
+  const detalles = {};
+  const abiertos = data.filter(c => cierresAbiertos.has(c.id)).map(c => c.id);
+  if (abiertos.length) {
+    const { data: ped } = await sb.from('pedidos').select(campos).in('cierre_id', abiertos).order('numero');
+    (ped || []).forEach(p => { (detalles[p.cierre_id] ||= []).push(p); });
+  }
+  if (vista !== 'cierres') return;
+
+  const sEnvio = sinCerrar.reduce((s, p) => s + p.envio, 0);
+  const sServ = sinCerrar.reduce((s, p) => s + p.comision_comercio, 0);
   const etiqueta = { pendiente: 'Pendiente de transferir', pagado: 'Pagado', vencido: 'Vencido' };
   const clase = { pendiente: 'esperando_ubicacion', pagado: 'entregado', vencido: 'cancelado' };
   $('lista').innerHTML = `
-    <p class="ayuda">Cada 48 h se arma un cierre con tus pedidos entregados: envío + ${gs(ajustes?.comision_comercio)} de servicio por pedido.
-      Tenés ${ajustes?.horas_para_rendir} h para transferir; si no, no se pueden pedir drivers hasta ponerse al día.</p>
-    <p>Acumulado para el próximo cierre: <b>${gs(acumulado)}</b> (${(sinCerrar || []).length} pedidos)</p>
+    <p class="ayuda">Cada 48 h se arma un cierre con tus pedidos entregados. Por cada pedido rendís el <b>envío</b> (lo que pagó tu cliente por la entrega)
+      + <b>${gs(ajustes?.comision_comercio)} de servicio</b> de Red Delivery. Tenés ${ajustes?.horas_para_rendir} h para transferir; si no, no se pueden pedir drivers hasta ponerse al día.</p>
+    <div class="tarjeta" style="background:var(--fondo);margin-bottom:.75rem">
+      <b>Acumulado para el próximo cierre</b> · ${plural(sinCerrar.length, 'pedido', 'pedidos')}
+      <div class="fila" style="margin-top:.4rem;text-align:center">
+        <div><span class="ayuda">Envíos</span><br><b>${gs(sEnvio)}</b></div>
+        <div><span class="ayuda">Servicio Red Delivery</span><br><b>${gs(sServ)}</b></div>
+        <div><span class="ayuda">Total</span><br><b style="font-size:1.15rem">${gs(sEnvio + sServ)}</b></div>
+      </div>
+      ${sinCerrar.length ? tablaDetalle(sinCerrar) : ''}
+    </div>
     ${data.length ? data.map(c => `
       <div class="pedido">
         <div><b>Cierre N° ${c.numero}</b> <span class="pastilla ${clase[c.estado]}">${etiqueta[c.estado]}</span>
-          <div class="dato">Pedidos #${c.desde_pedido} a #${c.hasta_pedido} · ${c.cantidad} envíos</div>
-          <div class="dato">Envíos ${gs(c.total_envios)} + servicio ${gs(c.total_comision)}</div>
+          <div class="dato">Pedidos #${c.desde_pedido} a #${c.hasta_pedido} · ${plural(c.cantidad, 'envío', 'envíos')}</div>
+          <div class="dato">Envíos ${gs(c.total_envios)} + servicio Red Delivery ${gs(c.total_comision)}</div>
           <div class="dato">${c.estado === 'pagado' ? `Pagado el ${new Date(c.pagado_en).toLocaleDateString('es-PY')}` : `Transferir hasta: ${new Date(c.vence_en).toLocaleString('es-PY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`}</div>
         </div>
-        <div class="acciones"><b style="font-size:1.15rem">${gs(c.total)}</b></div>
+        <div class="acciones" style="flex-direction:column;align-items:flex-end">
+          <b style="font-size:1.15rem">${gs(c.total)}</b>
+          <button class="boton sec chico" data-detalle="${c.id}">${cierresAbiertos.has(c.id) ? 'Ocultar detalle' : 'Ver detalle'}</button>
+        </div>
+        ${cierresAbiertos.has(c.id) ? `<div style="grid-column:1/-1">${tablaDetalle(detalles[c.id] || [])}</div>` : ''}
       </div>`).join('') : '<div class="vacio">Todavía no tenés cierres.</div>'}`;
 }
 
@@ -178,6 +227,11 @@ document.querySelectorAll('[data-vista]').forEach(b => b.addEventListener('click
 $('lista').addEventListener('click', ev => {
   const b = ev.target.closest('button');
   if (!b) return;
+  if (b.dataset.detalle) {
+    cierresAbiertos.has(b.dataset.detalle) ? cierresAbiertos.delete(b.dataset.detalle) : cierresAbiertos.add(b.dataset.detalle);
+    pintarCierres();
+    return;
+  }
   const p = pedidos.find(x => x.id === (b.dataset.link || b.dataset.ubic || b.dataset.cancelar));
   if (!p) return;
   if (b.dataset.link) mostrarLink(p, false);
