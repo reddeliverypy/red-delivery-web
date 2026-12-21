@@ -44,6 +44,19 @@ export async function kmPorCalle(lat1, lng1, lat2, lng2) {
   return null;
 }
 
+// ---------------------------------------------------------------- tiempo estimado
+// Km aproximados por calle entre dos puntos (línea recta × 1,3, sin consultar servicios).
+export function kmAprox(lat1, lng1, lat2, lng2) {
+  if ([lat1, lng1, lat2, lng2].some(v => v == null)) return null;
+  const r = Math.PI / 180, dLat = (lat2 - lat1) * r, dLng = (lng2 - lng1) * r;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.3;
+}
+// Minutos en moto por la ciudad (promedio 25 km/h) + 1 minuto para estacionar.
+export const minutosMoto = km => km == null ? null : Math.max(1, Math.round(km / 25 * 60) + 1);
+// "~6 min (1,8 km)"
+export const textoEta = km => km == null ? '' : `~${minutosMoto(km)} min (${km.toFixed(1).replace('.', ',')} km)`;
+
 // Saca latitud y longitud de un link de Google Maps o de coordenadas pegadas
 export function leerCoordenadas(texto) {
   let t = String(texto || '');

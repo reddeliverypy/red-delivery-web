@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Red Delivery · Guía de uso</title>
+  <link rel="stylesheet" href="estilos.css">
+  <link rel="icon" type="image/png" href="img/icono.png">
+  <link rel="apple-touch-icon" href="img/icono.png">
+  <meta name="theme-color" content="#E8590C">
+  <style>
+    .guia h2 { margin-top: 0; }
+    .guia ol { padding-left: 1.3rem; margin: .5rem 0 0; }
+    .guia li { margin: .55rem 0; line-height: 1.5; }
+    .guia .tip { background: var(--fondo); border-radius: 10px; padding: .6rem .8rem; margin-top: .75rem; font-size: .93rem; }
+    .saltos { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    @media print {
+      .barra, .saltos, .no-imprimir { display: none !important; }
+      body { background: #fff; }
+      .tarjeta { border: 0; box-shadow: none; page-break-after: always; }
+    }
+  </style>
+</head>
+<body>
+  <div class="barra"><a href="index.html" class="marca" style="text-decoration:none">Red <span>Delivery</span></a>
+    <div class="espacio"></div><span class="ayuda">Guía de uso</span></div>
+
+  <main class="contenedor guia" style="max-width:780px">
+    <div class="saltos no-imprimir">
+      <a class="boton sec chico" href="#comercio">Para comercios</a>
+      <a class="boton sec chico" href="#driver">Para drivers</a>
+      <button class="boton sec chico" onclick="print()">Imprimir o guardar en PDF</button>
+    </div>
+
+    <!-- ===================================================== COMERCIOS -->
+    <section class="tarjeta" id="comercio">
+      <h1>🏪 Guía para comercios</h1>
+      <p class="ayuda">Pedí drivers cuando los necesites. Sin porcentaje sobre tus ventas: pagás Gs. 3.000 por pedido.</p>
+      <ol>
+        <li><b>Entrá</b> en <b>reddeliverypy.github.io/red-delivery-web</b> con tu mail y contraseña. Podés usarla desde la compu o el celular.</li>
+        <li><b>Activá los avisos con sonido</b> (botón arriba, una sola vez). Vas a escuchar un aviso cuando el driver acepte, llegue a tu local y entregue.</li>
+        <li><b>Creá el pedido:</b> nombre del cliente, monto y cómo paga (<i>Ya pagó</i> o <i>Efectivo al driver</i>, hasta Gs. 200.000). Si querés, una nota para el driver. No hace falta la dirección.</li>
+        <li><b>Mandale el link al cliente</b> por tu WhatsApp: tocá <i>Copiar mensaje completo</i> y pegalo en el chat. El cliente abre el link y envía su ubicación con un toque.</li>
+        <li>Si el cliente igual te mandó su ubicación por WhatsApp, tocá <b>Cargar ubicación</b> en el pedido y pegá ese link (o marcá el punto en el mapa).</li>
+        <li><b>Red Delivery busca el driver solo.</b> En el pedido vas a ver quién es, su moto y chapa, y <b>en cuántos minutos llega</b> a tu local. Podés verlo en el mapa o llamarlo.</li>
+        <li><b>Entregale el pedido al driver.</b> Si es en efectivo, el driver te paga el pedido al retirarlo y después le cobra al cliente.</li>
+        <li>El cliente le da al driver su <b>código de 4 números</b> y el pedido queda <b>entregado</b>.</li>
+        <li><b>Cierres cada 48 h:</b> en <i>Mis cierres</i> ves el total a transferir (los envíos que cobraste + Gs. 3.000 por pedido). Tenés 24 h para transferir; si no, no se pueden pedir drivers hasta ponerse al día.</li>
+      </ol>
+      <div class="tip">💡 <b>Cancelar:</b> podés cancelar un pedido mientras se busca driver. Si el driver ya aceptó, escribinos a soporte.</div>
+      <div class="tip">💬 <b>¿Algún problema?</b> Escribinos al WhatsApp de soporte: <b>[número a definir]</b>.</div>
+    </section>
+
+    <!-- ===================================================== DRIVERS -->
+    <section class="tarjeta" id="driver">
+      <h1>🛵 Guía para drivers</h1>
+      <p class="ayuda">Ganá por cada envío, cerca tuyo. Cobrás cada 3 días.</p>
+      <ol>
+        <li><b>Instalá la app Red Delivery</b> en tu Android con el link o el código QR que te pasamos.</li>
+        <li><b>Creá tu cuenta:</b> tocá <i>Todavía no tengo cuenta: quiero ser driver</i> y completá nombre, celular, mail y contraseña.</li>
+        <li>En <b>Perfil</b>, cargá los datos de tu moto, tu cuenta bancaria y las 6 fotos: cédula (frente y dorso), licencia, cédula verde, mochila térmica y seguro. <b>Te avisamos cuando estés aprobado.</b></li>
+        <li><b>Permisos:</b> aceptá la ubicación (<i>Permitir todo el tiempo</i>) y las notificaciones. Así te llegan los pedidos aunque tengas el celular bloqueado.</li>
+        <li>En <b>Trabajo</b>, tocá <b>Conectarme</b> cuando quieras recibir pedidos.</li>
+        <li>Cuando llegue una <b>oferta</b> vas a ver cuánto ganás, dónde retirás y cómo paga el cliente. Tenés <b>20 segundos</b> para tocar <b>Aceptar</b>.</li>
+        <li>Andá al local con <b>Google Maps</b> o <b>Waze</b> (botones en la app) y tocá <b>Llegué al local</b>.</li>
+        <li>Retirá el pedido y tocá <b>Retiré el pedido</b>. Si es en efectivo, le pagás el pedido al local y después le cobrás al cliente el pedido + el envío.</li>
+        <li>En la casa del cliente, <b>pedile su código de 4 números</b>, escribilo y tocá <b>Entregar</b>. Dáselo solo cuando el cliente tenga el pedido en la mano.</li>
+        <li>En <b>Ganancias</b> ves lo que ganaste. <b>Te transferimos cada 3 días</b> y te llega una alerta cuando se hace el pago.</li>
+        <li>Al terminar tu turno, tocá <b>Desconectarme</b>.</li>
+      </ol>
+      <div class="tip">💡 Tu seguro y la mochila térmica son obligatorios. Si se vence el seguro, actualizá la foto en Perfil.</div>
+      <div class="tip">💬 <b>¿Algún problema con un pedido?</b> Escribinos al WhatsApp de soporte: <b>[número a definir]</b>.</div>
+    </section>
+  </main>
+</body>
+</html>

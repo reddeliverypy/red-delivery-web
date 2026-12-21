@@ -1,5 +1,5 @@
 // Web del comercio: crear pedidos, mandar el link al cliente y seguirlos.
-import { sb, BASE_LINK, ASUNCION, gs, ESTADOS, esc, kmPorCalle, leerCoordenadas, mensajeError } from './config.js';
+import { sb, BASE_LINK, ASUNCION, gs, ESTADOS, esc, kmPorCalle, leerCoordenadas, mensajeError, kmAprox, textoEta } from './config.js';
 
 const $ = id => document.getElementById(id);
 const FINALES = ['entregado', 'cancelado'];
@@ -10,6 +10,8 @@ let actual = null;      // comercio elegido
 let ajustes = null;     // reglas del piloto
 let pedidos = [];
 let vista = 'curso';
+let segui = {};          // seguimiento del driver por pedido (nombre, moto, ubicación)
+let previos = null;      // estado anterior de cada pedido, para avisar los cambios
 
 // ---------------------------------------------------------------- inicio
 async function iniciar() {
@@ -110,8 +112,133 @@ async function cargarPedidos() {
     .limit(200);
   if (error) { $('lista').innerHTML = `<div class="error">${esc(mensajeError(error))}</div>`; return; }
   pedidos = data;
+  const conDriver = pedidos.some(p => ['driver_asignado', 'en_local', 'en_camino'].includes(p.estado));
+  segui = {};
+  if (conDriver) {
+    const { data: s } = await sb.rpc('seguimiento_comercio', { p_comercio: actual.id });
+    (s || []).forEach(x => { segui[x.pedido_id] = x; });
+  }
+  avisarCambios();
   pintar();
 }
+
+// ---------------------------------------------------------------- seguimiento del driver
+function bloqueDriver(p) {
+  const s = segui[p.id];
+  if (!s) return '';
+  const moto = [s.vehiculo === 'auto' ? 'auto' : 'moto', s.marca, s.color].filter(Boolean).join(' ');
+  let eta = '';
+  if (p.estado === 'driver_asignado') {
+    const t = textoEta(kmAprox(s.driver_lat, s.driver_lng, actual.lat, actual.lng));
+    eta = t ? `Llega a tu local en <b>${t}</b>` : 'Va camino a tu local';
+  } else if (p.estado === 'en_local') {
+    eta = '<b>Está en tu local</b>';
+  } else if (p.estado === 'en_camino') {
+    const t = textoEta(kmAprox(s.driver_lat, s.driver_lng, s.cliente_lat, s.cliente_lng));
+    eta = t ? `Llega al cliente en <b>${t}</b>` : 'Va camino al cliente';
+  }
+  const hace = s.ubicacion_en ? Math.round((Date.now() - new Date(s.ubicacion_en)) / 60000) : null;
+  return `
+    <div class="driver-caja">
+      <div>🛵 <b>${esc(s.driver_nombre)}</b> · ${esc(moto)}${s.chapa ? ` · chapa <b>${esc(s.chapa)}</b>` : ''}</div>
+      <div>${eta}${hace != null && hace >= 3 ? ` <span class="ayuda">(ubicación de hace ${hace} min)</span>` : ''}</div>
+      <div class="fila" style="margin-top:.35rem">
+        ${s.driver_lat != null ? `<button class="boton sec chico" data-mapa="${p.id}">Ver en el mapa</button>` : ''}
+        ${s.driver_telefono ? `<a class="boton sec chico" href="tel:${esc(s.driver_telefono)}">Llamar al driver</a>` : ''}
+      </div>
+    </div>`;
+}
+
+function verMapa(p) {
+  const s = segui[p.id];
+  if (!s) return;
+  abrirModal(`
+    <h2>Pedido #${p.numero} · ${esc(s.driver_nombre)}</h2>
+    <div id="mapa" class="mapa" style="height:340px"></div>
+    <p class="ayuda">Naranja: tu local · Verde: el driver · Azul: el cliente</p>
+    <p><button class="boton sec ancho" id="cerrar">Cerrar</button></p>`);
+  const m = L.map('mapa');
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+  const puntos = [];
+  if (actual.lat != null) { L.circleMarker([actual.lat, actual.lng], { radius: 8, color: '#E8590C', fillOpacity: .9 }).addTo(m).bindTooltip('Tu local'); puntos.push([actual.lat, actual.lng]); }
+  if (s.cliente_lat != null) { L.marker([s.cliente_lat, s.cliente_lng]).addTo(m).bindTooltip(p.cliente_nombre); puntos.push([s.cliente_lat, s.cliente_lng]); }
+  if (s.driver_lat != null) { L.circleMarker([s.driver_lat, s.driver_lng], { radius: 9, color: '#1C7C54', fillOpacity: 1 }).addTo(m).bindTooltip('Driver', { permanent: true }); puntos.push([s.driver_lat, s.driver_lng]); }
+  puntos.length > 1 ? m.fitBounds(puntos, { padding: [30, 30] }) : m.setView(puntos[0] || ASUNCION, 15);
+  $('cerrar').onclick = cerrarModal;
+  setTimeout(() => m.invalidateSize(), 50);
+}
+
+// ---------------------------------------------------------------- avisos con sonido
+const AVISOS = {
+  buscando_driver: ['📍', 'El cliente envió su ubicación. Buscando driver.', 'suave'],
+  driver_asignado: ['🛵', 'Un driver aceptó y va a tu local.', 'alegre'],
+  en_local:        ['🏪', 'El driver llegó a tu local.', 'alegre'],
+  en_camino:       ['🚀', 'El pedido salió hacia el cliente.', 'suave'],
+  entregado:       ['✅', 'Pedido entregado.', 'alegre'],
+  sin_driver:      ['⚠️', 'No se encontró driver por ahora.', 'alerta'],
+};
+let audio = null;
+const sonidoActivo = () => localStorage.getItem('rd-sonido') === '1';
+
+function sonar(tipo) {
+  if (!sonidoActivo()) return;
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const notas = { alegre: [660, 880, 1100], suave: [660, 880], alerta: [440, 330, 440] }[tipo] || [880];
+    notas.forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const t = audio.currentTime + i * 0.18;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.17);
+    });
+  } catch (e) { /* el navegador no permite sonido */ }
+}
+
+function toast(texto) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = texto;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 7000);
+}
+
+function avisarCambios() {
+  const ahora = Object.fromEntries(pedidos.map(p => [p.id, p.estado]));
+  if (previos) {
+    for (const p of pedidos) {
+      const antes = previos[p.id];
+      if (!antes || antes === p.estado || !AVISOS[p.estado]) continue;
+      const [icono, texto, tipo] = AVISOS[p.estado];
+      const s = segui[p.id];
+      const quien = p.estado === 'driver_asignado' && s ? `${s.driver_nombre} aceptó y va a tu local.` : texto;
+      const msj = `${icono} Pedido #${p.numero} (${p.cliente_nombre}): ${quien}`;
+      sonar(tipo);
+      toast(msj);
+      if (sonidoActivo() && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+        new Notification('Red Delivery', { body: msj, icon: 'img/icono.png' });
+      }
+    }
+  }
+  previos = ahora;
+}
+
+function pintarBotonSonido() {
+  $('sonido').textContent = sonidoActivo() ? '🔔 Avisos con sonido: activados' : '🔕 Activar avisos con sonido';
+  $('sonido').classList.toggle('verde-suave', sonidoActivo());
+}
+$('sonido').addEventListener('click', async () => {
+  if (sonidoActivo()) { localStorage.removeItem('rd-sonido'); pintarBotonSonido(); return; }
+  localStorage.setItem('rd-sonido', '1');
+  if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+  pintarBotonSonido();
+  sonar('alegre');
+  toast('🔔 Listo: vas a escuchar un aviso cuando el driver acepte, llegue a tu local y entregue.');
+});
+// Los navegadores solo dejan sonar después de un toque en la página
+document.addEventListener('click', () => { if (sonidoActivo()) { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } }, { once: true });
+pintarBotonSonido();
 
 function pintar() {
   const curso = pedidos.filter(p => !FINALES.includes(p.estado));
@@ -135,6 +262,7 @@ function pintar() {
         ${p.cliente_referencia ? `<div class="dato">Referencia: ${esc(p.cliente_referencia)}</div>` : ''}
         ${p.motivo_cancelacion ? `<div class="dato">Motivo: ${esc(p.motivo_cancelacion)}</div>` : ''}
         <div class="dato">Creado ${new Date(p.creado_en).toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' })}</div>
+        ${bloqueDriver(p)}
       </div>
       <div class="acciones">
         ${!FINALES.includes(p.estado) ? `<button class="boton sec chico" data-link="${p.id}">Link del cliente</button>` : ''}
@@ -232,8 +360,9 @@ $('lista').addEventListener('click', ev => {
     pintarCierres();
     return;
   }
-  const p = pedidos.find(x => x.id === (b.dataset.link || b.dataset.ubic || b.dataset.cancelar));
+  const p = pedidos.find(x => x.id === (b.dataset.link || b.dataset.ubic || b.dataset.cancelar || b.dataset.mapa));
   if (!p) return;
+  if (b.dataset.mapa) verMapa(p);
   if (b.dataset.link) mostrarLink(p, false);
   if (b.dataset.ubic) cargarUbicacion(p);
   if (b.dataset.cancelar) cancelar(p);

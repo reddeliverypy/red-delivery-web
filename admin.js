@@ -17,8 +17,72 @@ async function iniciar() {
   const { data: perfil } = await sb.from('perfiles').select('rol').eq('id', user.id).single();
   if (perfil?.rol !== 'admin') { location.href = 'comercio.html'; return; }
   $('usuario').textContent = user.email;
+  if (!(await verificacion2Pasos())) return;
   contadores();
   mostrar();
+}
+
+// ---------------------------------------------------------------- verificación en 2 pasos
+// El panel solo se abre con contraseña + código de 6 números de la app autenticadora.
+async function verificacion2Pasos() {
+  const { data: nivel } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (nivel?.currentLevel === 'aal2') return true;
+  document.querySelector('.pestanas').classList.add('oculto');
+  const { data: f } = await sb.auth.mfa.listFactors();
+  const activa = (f?.totp || []).find(x => x.status === 'verified');
+  activa ? pedirCodigo(activa.id) : activar2Pasos(f);
+  return false;
+}
+
+function formCodigo(titulo, intro, boton) {
+  return `
+    <section class="tarjeta" style="max-width:460px;margin:1rem auto">
+      <h1>${titulo}</h1>
+      ${intro}
+      <label for="codigo-2fa">Código de 6 números</label>
+      <input id="codigo-2fa" class="codigo-2fa" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+      <div id="error-2fa" class="error"></div>
+      <p><button class="boton ancho" id="verificar-2fa">${boton}</button></p>
+    </section>`;
+}
+
+async function verificarCodigo(factorId) {
+  const code = $('codigo-2fa').value.replace(/\D/g, '');
+  if (code.length !== 6) { $('error-2fa').textContent = 'Escribí los 6 números que muestra la app.'; return; }
+  $('verificar-2fa').disabled = true;
+  const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code });
+  if (error) {
+    $('error-2fa').textContent = 'El código no es correcto o ya cambió. Probá con el que aparece ahora en la app.';
+    $('verificar-2fa').disabled = false;
+    return;
+  }
+  location.reload();
+}
+
+function pedirCodigo(factorId) {
+  $('vista').innerHTML = formCodigo('Verificación en 2 pasos',
+    '<p>Abrí la app autenticadora de tu celular y escribí el código de <b>Red Delivery</b>.</p>', 'Entrar al panel');
+  $('verificar-2fa').onclick = () => verificarCodigo(factorId);
+  $('codigo-2fa').addEventListener('keydown', e => { if (e.key === 'Enter') verificarCodigo(factorId); });
+  $('codigo-2fa').focus();
+}
+
+async function activar2Pasos(f) {
+  // Si quedó un intento anterior sin terminar, se borra y se empieza de nuevo
+  for (const x of (f?.all || []).filter(x => x.status !== 'verified')) await sb.auth.mfa.unenroll({ factorId: x.id });
+  const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Red Delivery admin ' + Date.now() });
+  if (error) { $('vista').innerHTML = `<div class="tarjeta error">${esc(mensajeError(error))}</div>`; return; }
+  $('vista').innerHTML = formCodigo('Activá la verificación en 2 pasos', `
+    <p>Para proteger el panel (desde acá se marcan pagos y cierres), además de la contraseña vas a usar un código del celular.</p>
+    <ol>
+      <li>Instalá en tu celular <b>Google Authenticator</b> (o Microsoft Authenticator) desde Play Store.</li>
+      <li>Abrila, tocá <b>+</b> → <b>Escanear un código QR</b> y apuntá a este código:</li>
+    </ol>
+    <img class="qr-2fa" src="${data.totp.qr_code}" alt="Código QR para la app autenticadora">
+    <p class="ayuda" style="text-align:center">¿No podés escanear? Elegí "Ingresar clave de configuración" y escribí:<br><b style="word-break:break-all">${esc(data.totp.secret)}</b></p>
+    <ol start="3"><li>Escribí abajo el código de 6 números que aparece en la app.</li></ol>`, 'Activar y entrar');
+  $('verificar-2fa').onclick = () => verificarCodigo(data.id);
+  $('codigo-2fa').addEventListener('keydown', e => { if (e.key === 'Enter') verificarCodigo(data.id); });
 }
 
 $('salir').onclick = async () => { await sb.auth.signOut(); location.href = 'index.html'; };

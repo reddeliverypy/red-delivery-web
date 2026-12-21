@@ -1,5 +1,21 @@
 // Link del cliente: enviar su ubicación con un toque y después seguir el pedido.
-import { sb, ASUNCION, gs, esc, kmPorCalle, mensajeError } from './config.js';
+import { sb, ASUNCION, gs, esc, kmPorCalle, mensajeError, kmAprox, minutosMoto } from './config.js';
+
+// Tiempo estimado de llegada para el cliente (aproximado, moto a 25 km/h)
+function etaCliente(p) {
+  const hasta = (lat, lng) => kmAprox(lat, lng, p.cliente_lat, p.cliente_lng);
+  let km = null, extra = 0;
+  if (p.estado === 'driver_asignado' && p.driver_lat != null) {
+    km = kmAprox(p.driver_lat, p.driver_lng, p.comercio_lat, p.comercio_lng) + hasta(p.comercio_lat, p.comercio_lng);
+    extra = 3;   // retirar el pedido en el local
+  } else if (p.estado === 'en_local') {
+    km = hasta(p.comercio_lat, p.comercio_lng); extra = 3;
+  } else if (p.estado === 'en_camino') {
+    km = p.driver_lat != null ? hasta(p.driver_lat, p.driver_lng) : hasta(p.comercio_lat, p.comercio_lng);
+  }
+  if (km == null || isNaN(km)) return '';
+  return `<p class="eta">⏱️ Tu pedido llega en <b>~${minutosMoto(km) + extra} min</b> <span class="ayuda">(aproximado)</span></p>`;
+}
 
 const app = document.getElementById('app');
 // El código viene como /p/CODIGO (con dominio) o como p.html?c=CODIGO
@@ -135,6 +151,7 @@ function seguimiento() {
     ${p.estado === 'problema' ? '<p class="error">Hubo un inconveniente con tu pedido. El local te va a avisar.</p>' : ''}
     <ul class="pasos">${pasos}</ul>
     ${d ? `<p>Te lo lleva <b>${esc(d.nombre)}</b> en ${esc(d.vehiculo === 'auto' ? 'auto' : 'moto')} ${esc([d.marca, d.color].filter(Boolean).join(' '))}${d.chapa ? ` · chapa <b>${esc(d.chapa)}</b>` : ''}.</p>` : ''}
+    ${etaCliente(p)}
     ${p.codigo_entrega ? `
       <p style="margin-bottom:0">Tu código de entrega:</p>
       <div class="codigo">${esc(p.codigo_entrega)}</div>
