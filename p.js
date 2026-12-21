@@ -150,7 +150,7 @@ function seguimiento() {
     ${p.estado === 'sin_driver' ? '<p class="error">Por ahora no hay drivers libres. El local te va a avisar.</p>' : ''}
     ${p.estado === 'problema' ? '<p class="error">Hubo un inconveniente con tu pedido. El local te va a avisar.</p>' : ''}
     <ul class="pasos">${pasos}</ul>
-    ${d ? `<p>Te lo lleva <b>${esc(d.nombre)}</b> en ${esc(d.vehiculo === 'auto' ? 'auto' : 'moto')} ${esc([d.marca, d.color].filter(Boolean).join(' '))}${d.chapa ? ` · chapa <b>${esc(d.chapa)}</b>` : ''}.</p>` : ''}
+    ${d ? `<p>Te lo lleva <b>${esc(d.nombre)}</b> en moto ${esc([d.marca, d.color].filter(Boolean).join(' '))}${d.chapa ? ` · chapa <b>${esc(d.chapa)}</b>` : ''}.</p>` : ''}
     ${etaCliente(p)}
     ${p.codigo_entrega ? `
       <p style="margin-bottom:0">Tu código de entrega:</p>

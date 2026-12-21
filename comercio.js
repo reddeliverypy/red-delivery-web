@@ -126,7 +126,7 @@ async function cargarPedidos() {
 function bloqueDriver(p) {
   const s = segui[p.id];
   if (!s) return '';
-  const moto = [s.vehiculo === 'auto' ? 'auto' : 'moto', s.marca, s.color].filter(Boolean).join(' ');
+  const moto = ['moto', s.marca, s.color].filter(Boolean).join(' ');
   let eta = '';
   if (p.estado === 'driver_asignado') {
     const t = textoEta(kmAprox(s.driver_lat, s.driver_lng, actual.lat, actual.lng));
