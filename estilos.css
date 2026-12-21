@@ -1,4 +1,5 @@
-/* Red Delivery · estilos comunes (paleta "Naranja urbano") */
+/* Red Delivery · estilos comunes (paleta "Naranja urbano", logo A "pin con red") */
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&display=swap');
 :root {
   --fondo: #FFF8F1;
   --naranja: #E8590C;
@@ -15,14 +16,25 @@ body {
   margin: 0; background: var(--fondo); color: var(--texto);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-h1, h2, h3 { margin: 0 0 .5rem; line-height: 1.2; }
+h1, h2, h3 { margin: 0 0 .5rem; line-height: 1.2; font-family: Montserrat, system-ui, sans-serif; font-weight: 800; letter-spacing: -.01em; }
 a { color: var(--naranja-osc); }
 .barra {
   display: flex; align-items: center; gap: .75rem; flex-wrap: wrap;
   padding: .75rem 1rem; background: var(--blanco); border-bottom: 1px solid var(--borde);
+  box-shadow: 0 1px 8px rgba(42, 30, 22, .05);
 }
-.marca { font-weight: 800; color: var(--naranja); font-size: 1.15rem; }
-.marca span { color: var(--texto); }
+/* Logo: pin con red + "red delivery" en minúscula (el HTML dice "Red <span>Delivery</span>") */
+.marca {
+  display: inline-flex; align-items: center; gap: .45rem;
+  font-family: Montserrat, system-ui, sans-serif; font-weight: 800; font-size: 1.2rem;
+  letter-spacing: -.01em; text-transform: lowercase; color: var(--texto);
+}
+.marca::before {
+  content: ''; width: 1.35em; height: 1.75em; flex: none;
+  background: url(img/simbolo.svg) center / contain no-repeat;
+}
+.marca span { color: var(--naranja); }
+.marca span.ayuda { text-transform: none; color: var(--gris); font-family: system-ui, sans-serif; font-size: .9rem; }
 .espacio { flex: 1; }
 .contenedor { max-width: 980px; margin: 0 auto; padding: 1rem; }
 .angosto { max-width: 440px; }
