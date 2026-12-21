@@ -122,3 +122,27 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--naranja); b
 .detalle-cierre .num { text-align: right; }
 .detalle-cierre tr.total td { border-top: 2px solid var(--borde); }
 @media (max-width: 520px) { .resumen-cierre b { font-size: .95rem; } }
+
+/* ---------- Pantallas públicas (Entrar, Registro, Contraseña): fondo ciudad nocturna ---------- */
+body.publica {
+  min-height: 100vh;
+  background: linear-gradient(rgba(5, 8, 15, .25), rgba(5, 8, 15, .7)), url(img/ciudad.svg) center / cover fixed, #070a12;
+}
+.publica .barra { background: transparent; border-bottom: 0; box-shadow: none; padding: 1rem 1.25rem; }
+.publica .barra .marca { color: #fff; }
+.publica .barra .marca span { color: #FF8A3D; }
+.publica .barra a, .publica .barra .ayuda { color: #c9d3ea; }
+.publica .tarjeta { box-shadow: 0 18px 50px rgba(0, 0, 0, .45); border-color: transparent; }
+.portada { display: flex; align-items: center; justify-content: center; gap: 3rem; max-width: 1080px; margin: 0 auto; padding: 0 1rem; }
+.portada main { flex: 0 1 440px; margin: 0; padding: 1rem 0; }
+.lema { flex: 1 1 0; color: #fff; max-width: 480px; }
+.lema h2 { font-size: 2.6rem; line-height: 1.08; margin: 0 0 1rem; text-shadow: 0 2px 20px rgba(0, 0, 0, .6); }
+.lema h2 span { color: #FF8A3D; }
+.lema p { color: #c9d3ea; font-size: 1.1rem; margin: 0; }
+@media (max-width: 860px) {
+  .portada { flex-direction: column; gap: 0; }
+  .lema { text-align: center; padding: .5rem 0 0; }
+  .lema h2 { font-size: 1.6rem; margin-bottom: .4rem; }
+  .lema p { font-size: .95rem; }
+  .portada main { flex-basis: auto; width: 100%; }
+}
