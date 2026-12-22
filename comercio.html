@@ -34,23 +34,16 @@
         <form id="form">
           <label for="cliente">Nombre del cliente</label>
           <input id="cliente" maxlength="80" required>
-          <label for="telefono">Teléfono del cliente <span class="ayuda" id="tel-opcional">(opcional)</span></label>
-          <input id="telefono" maxlength="30" inputmode="tel">
+          <label for="telefono">Teléfono del cliente</label>
+          <input id="telefono" maxlength="30" inputmode="tel" placeholder="Siempre obligatorio" required>
           <label for="monto">Monto del pedido (Gs.)</label>
           <input id="monto" inputmode="numeric" placeholder="Ej.: 85.000" required>
-          <label>¿Cómo paga el cliente?</label>
-          <div class="opciones">
-            <label><input type="radio" name="pago" value="pagado" checked> Ya pagó</label>
-            <label><input type="radio" name="pago" value="efectivo"> Efectivo al driver</label>
-          </div>
-          <div id="ayuda-pago"></div>
-          <label class="check" id="caja-transf"><input type="checkbox" id="transf-ok"><span>Verifiqué que la transferencia llegó</span></label>
           <label for="notas">Notas para el driver <span class="ayuda">(opcional)</span></label>
           <textarea id="notas" rows="2" maxlength="300"></textarea>
           <div id="error" class="error"></div>
-          <p><button class="boton ancho" id="crear">Crear pedido</button></p>
+          <p><button class="boton ancho" id="crear">Crear y mandar el link</button></p>
           <p id="no-crear" class="error"></p>
-          <p class="ayuda">No hace falta la dirección: le mandás el link al cliente y él envía su ubicación.</p>
+          <p class="ayuda">Todavía no se busca driver. Primero el cliente marca su ubicación en el link, ve el total y elige cómo pagar.</p>
         </form>
       </section>
 
@@ -60,6 +53,11 @@
           <button class="boton sec chico activa" data-vista="curso">En curso <span id="n-curso"></span></button>
           <button class="boton sec chico" data-vista="hoy">Terminados hoy <span id="n-hoy"></span></button>
           <button class="boton sec chico" data-vista="cierres">Mis cierres</button>
+        </div>
+        <div id="filtros">
+          <div class="ayuda">Arriba, los que esperan algo de vos.</div>
+          <input id="buscar" type="search" aria-label="Buscar pedido" placeholder="Buscar por nombre, número de pedido o teléfono" style="margin-top:.6rem">
+          <div id="grupos" class="filtros"></div>
         </div>
         <div id="lista"><div class="vacio">Cargando…</div></div>
       </section>

@@ -3,7 +3,20 @@ import { sb, BASE_LINK, ASUNCION, gs, ESTADOS, esc, kmPorCalle, leerCoordenadas,
 
 const $ = id => document.getElementById(id);
 const FINALES = ['entregado', 'cancelado'];
-const CANCELABLES = ['esperando_ubicacion', 'buscando_driver', 'sin_driver'];
+const CANCELABLES = ['esperando_ubicacion', 'cotizado', 'preparando', 'buscando_driver', 'sin_driver'];
+
+// Con muchos pedidos juntos, el encargado abre solo el grupo que le interesa
+const GRUPOS = {
+  todos:         ['Todos', () => true],
+  cotizando:     ['Esperan al cliente', p => p.estado === 'esperando_ubicacion' || (p.estado === 'cotizado' && !p.forma_pago)],
+  transferencia: ['Falta la transferencia', p => p.estado === 'cotizado' && !!p.forma_pago],
+  cocina:        ['Cocinando', p => p.estado === 'preparando'],
+  driver:        ['Con driver', p => ['buscando_driver', 'sin_driver', 'driver_asignado', 'en_local', 'en_camino', 'problema'].includes(p.estado)],
+};
+// Arriba, los que esperan algo del local
+const orden = p => problemas[p.id] ? 0 : GRUPOS.transferencia[1](p) ? 2
+  : { en_local: 1, preparando: 3, cotizado: 4, esperando_ubicacion: 4, sin_driver: 5, buscando_driver: 5, driver_asignado: 5, en_camino: 6 }[p.estado] ?? 7;
+let grupo = 'todos', busca = '';
 
 let comercios = [];     // comercios a los que tiene acceso
 let actual = null;      // comercio elegido
@@ -43,7 +56,6 @@ async function iniciar() {
   $('comercio').classList.toggle('oculto', comercios.length < 2);
   elegirComercio();
 
-  pintarPago();
   setInterval(cargarPedidos, 10000);
   setInterval(pintarRelojes, 1000);
 }
@@ -54,26 +66,6 @@ const adelanto = p => p.monto_pedido + p.comision_driver;   // efectivo: lo que 
 const ganaDriver = p => p.envio - p.comision_driver;        // transferencia: lo que el local le paga al driver
 const cajaPlata = (recibe, titulo, monto, detalle) =>
   `<div class="plata ${recibe ? 'recibe' : ''}">${titulo}<b class="m">${gs(monto)}</b>${detalle}</div>`;
-
-// Antes de crear el pedido, el local ya sabe cuánto paga o cobra
-function pintarPago() {
-  const enEfectivo = document.querySelector('input[name="pago"]:checked').value === 'efectivo';
-  const monto = Number($('monto').value.replace(/\D/g, ''));
-  const com = ajustes?.comision_driver ?? 0;
-  $('ayuda-pago').innerHTML = enEfectivo
-    ? (monto
-      ? cajaPlata(true, 'Al retirar, el driver te paga', monto + com, `${gs(monto)} de la comida + ${gs(com)} de su comisión.`)
-      : `<p class="ayuda">Al retirar, el driver te paga la comida + ${gs(com)} de su comisión.</p>`)
-      + `<p class="ayuda">Tope por pedido en efectivo: ${gs(ajustes?.tope_efectivo)}.</p>`
-    : cajaPlata(false, `Al retirar, le pagás al driver el envío menos ${gs(com)}. Con el envío mínimo son`, (ajustes?.envio_minimo ?? 0) - com,
-      'El monto exacto aparece cuando el cliente manda su ubicación.');
-  $('caja-transf').classList.toggle('oculto', enEfectivo);
-  $('transf-ok').required = !enEfectivo;
-  $('telefono').required = enEfectivo;
-  $('tel-opcional').textContent = enEfectivo ? '(obligatorio en efectivo)' : '(opcional)';
-}
-document.querySelectorAll('input[name="pago"]').forEach(r => r.addEventListener('change', pintarPago));
-$('form').addEventListener('reset', () => setTimeout(pintarPago));
 
 // Relojes: cuentan con la hora del servidor
 const mmss = seg => { const s = Math.max(0, Math.floor(seg)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
@@ -119,25 +111,20 @@ $('salir').addEventListener('click', async () => {
 $('monto').addEventListener('input', () => {
   const n = $('monto').value.replace(/\D/g, '');
   $('monto').value = n ? Number(n).toLocaleString('es-PY') : '';
-  pintarPago();
 });
 
 $('form').addEventListener('submit', async ev => {
   ev.preventDefault();
   $('error').textContent = '';
   const monto = Number($('monto').value.replace(/\D/g, ''));
-  const pago = document.querySelector('input[name="pago"]:checked').value;
-  if (pago === 'efectivo' && ajustes && monto > ajustes.tope_efectivo) {
-    $('error').textContent = `En efectivo el tope es ${gs(ajustes.tope_efectivo)}. Pedile al cliente que pague por transferencia.`;
-    return;
-  }
+  if ($('telefono').value.replace(/\D/g, '').length < 9) { $('error').textContent = 'Revisá el teléfono: el driver lo necesita para llamar.'; return; }
+  if (!monto) { $('error').textContent = 'Cargá el monto del pedido.'; return; }
   $('crear').disabled = true;
   const { data, error } = await sb.rpc('crear_pedido', {
     p_comercio: actual.id,
     p_cliente_nombre: $('cliente').value,
     p_cliente_telefono: $('telefono').value,
     p_monto: monto,
-    p_forma_pago: pago,
     p_notas: $('notas').value,
   });
   pintarLocal();
@@ -153,11 +140,11 @@ async function cargarPedidos() {
   if (!actual) return;
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const { data, error } = await sb.from('pedidos')
-    .select('id, numero, cliente_nombre, cliente_telefono, monto_pedido, forma_pago, notas, estado, envio, distancia_km, comision_driver, codigo_link, cliente_referencia, creado_en, en_local_en, retirado_en, pago_local_en, entregado_en, cancelado_en, motivo_cancelacion')
+    .select('id, numero, cliente_nombre, cliente_telefono, monto_pedido, forma_pago, notas, estado, envio, driver_pedido_en, distancia_km, comision_driver, codigo_link, cliente_referencia, creado_en, en_local_en, retirado_en, pago_local_en, entregado_en, cancelado_en, motivo_cancelacion')
     .eq('comercio_id', actual.id)
     .or(`estado.not.in.(${FINALES.join(',')}),creado_en.gte.${hoy.toISOString()}`)
     .order('numero', { ascending: false })
-    .limit(200);
+    .limit(1000);
   if (error) { $('lista').innerHTML = `<div class="error">${esc(mensajeError(error))}</div>`; return; }
   pedidos = data;
   const [{ data: est }, { data: pr }] = await Promise.all([
@@ -187,7 +174,7 @@ function bloqueDriver(p) {
     const t = textoEta(kmAprox(s.driver_lat, s.driver_lng, actual.lat, actual.lng));
     eta = t ? `Llega a tu local en <b>${t}</b>` : 'Va camino a tu local';
   } else if (p.estado === 'en_local') {
-    eta = '<b>Está en tu local</b>';
+    eta = `<b>Está en tu local.</b> Entregale la bolsa <b>#${p.numero}</b>`;
   } else if (p.estado === 'en_camino') {
     const t = textoEta(kmAprox(s.driver_lat, s.driver_lng, s.cliente_lat, s.cliente_lng));
     eta = t ? `Llega al cliente en <b>${t}</b>` : 'Va camino al cliente';
@@ -315,10 +302,11 @@ function abrirVersion(id) {
 }
 
 // Llama a la base y muestra el error si lo hay
-async function accion(boton, funcion, datos) {
+async function accion(boton, funcion, datos, nuevoPaso) {
   boton.disabled = true;
   const { error } = await sb.rpc(funcion, datos);
-  if (error) { toast('⚠️ ' + mensajeError(error)); boton.disabled = false; }
+  if (error) { toast('⚠️ ' + mensajeError(error)); boton.disabled = false; if (boton.type === 'checkbox') boton.checked = false; }
+  else if (nuevoPaso && previos) previos[datos.p_pedido] = nuevoPaso;   // lo hizo el propio local: no hace falta avisarle
   cargarPedidos();
 }
 
@@ -343,7 +331,9 @@ function verMapa(p) {
 
 // ---------------------------------------------------------------- avisos con sonido
 const AVISOS = {
-  buscando_driver: ['📍', 'El cliente envió su ubicación. Buscando driver.', 'suave'],
+  cotizado:        ['📍', 'El cliente ya vio el total. Está eligiendo cómo paga.', 'suave'],
+  transferencia:   ['💳', 'El cliente paga por transferencia. Cuando llegue, marcala.', 'suave'],
+  preparando:      ['🍳', 'El cliente paga en efectivo. Ya podés cocinar.', 'alegre'],
   driver_asignado: ['🛵', 'Un driver aceptó y va a tu local.', 'alegre'],
   en_local:        ['🏪', 'El driver llegó a tu local.', 'alegre'],
   en_camino:       ['🚀', 'El pedido salió hacia el cliente.', 'suave'],
@@ -373,18 +363,22 @@ function toast(texto) {
   const t = document.createElement('div');
   t.className = 'toast';
   t.textContent = texto;
-  document.body.appendChild(t);
+  let caja = $('avisos');   // si llegan varios juntos, se apilan
+  if (!caja) { caja = document.createElement('div'); caja.id = 'avisos'; document.body.appendChild(caja); }
+  caja.appendChild(t);
+  while (caja.children.length > 5) caja.firstChild.remove();
   setTimeout(() => t.remove(), 7000);
 }
 
+const pasoDe = p => GRUPOS.transferencia[1](p) ? 'transferencia' : p.estado;
 function avisarCambios() {
-  const ahora = Object.fromEntries(pedidos.map(p => [p.id, p.estado]));
+  const ahora = Object.fromEntries(pedidos.map(p => [p.id, pasoDe(p)]));
   if (previos) {
     for (const p of pedidos) {
-      const antes = previos[p.id];
-      if (!antes || antes === p.estado || !AVISOS[p.estado]) continue;
-      const [icono, texto, tipo] = ['driver_asignado', 'en_local'].includes(antes) && p.estado === 'buscando_driver'
-        ? ['⚠️', 'El driver dejó el pedido. Ya estamos buscando otro.', 'alerta'] : AVISOS[p.estado];
+      const antes = previos[p.id], paso = pasoDe(p);
+      const loDejo = ['driver_asignado', 'en_local'].includes(antes) && paso === 'buscando_driver';
+      if (!antes || antes === paso || !(AVISOS[paso] || loDejo)) continue;
+      const [icono, texto, tipo] = loDejo ? ['⚠️', 'El driver dejó el pedido. Ya estamos buscando otro.', 'alerta'] : AVISOS[paso];
       const s = segui[p.id];
       const quien = p.estado === 'driver_asignado' && s ? `${s.driver_nombre} aceptó y va a tu local.` : texto;
       const msj = `${icono} Pedido #${p.numero} (${p.cliente_nombre}): ${quien}`;
@@ -425,28 +419,58 @@ $('sonido').addEventListener('click', async () => {
 document.addEventListener('click', () => { if (sonidoActivo()) { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } }, { once: true });
 pintarBotonSonido();
 
+// Lo que le toca hacer al local antes de que haya driver
+const total = p => p.monto_pedido + p.envio;
+function bloquePaso(p) {
+  if (p.estado === 'esperando_ubicacion') return '<div class="ayuda">El envío y el total aparecen cuando el cliente marca su ubicación.</div>';
+  if (p.estado === 'cotizado') {
+    return `<div class="siguiente"><div class="ayuda">${p.forma_pago ? 'El cliente ya vio este total en su link.' : 'El cliente ve este total en su link y elige cómo pagar. Si te contesta por WhatsApp, marcalo vos:'}</div>
+      <label class="check" style="margin-top:.4rem"><input type="checkbox" data-llego="${p.id}"><span>Verifiqué que llegaron ${gs(total(p))}</span></label>
+      <div class="ayuda">Todavía no cocines. Cuando lo marques, pasa a cocina.</div>
+      ${p.monto_pedido <= ajustes.tope_efectivo ? `<p style="margin:.4rem 0 0"><button class="boton sec chico" data-efectivo="${p.id}">Paga en efectivo</button></p>` : ''}</div>`;
+  }
+  if (p.estado === 'preparando') {
+    return `<div class="siguiente"><button class="boton" data-pedir="${p.id}">🛵 Pedir driver</button>
+      <div class="ayuda">Tocalo unos 10 minutos antes de que esté lista la comida.</div></div>`;
+  }
+  if (p.estado === 'buscando_driver') return '<div class="ayuda">Te avisamos cuando un driver acepte.</div>';
+  return '';
+}
+const pastilla = p => GRUPOS.cotizando[1](p) ? [p.estado === 'cotizado' ? 'Eligiendo cómo paga' : 'Esperando su ubicación', '']
+  : GRUPOS.transferencia[1](p) ? ['Falta la transferencia', 'toca'] : [ESTADOS[p.estado] || p.estado, p.estado === 'en_local' ? 'toca' : p.estado];
+const coincide = p => {
+  const t = busca.toLowerCase().replace('#', '').trim(), n = t.replace(/\D/g, '');
+  return !t || p.cliente_nombre.toLowerCase().includes(t) || (n && (String(p.numero).includes(n) || (n.length >= 3 && (p.cliente_telefono || '').replace(/\D/g, '').includes(n))));
+};
+$('buscar').addEventListener('input', () => { busca = $('buscar').value; pintar(); });
+$('grupos').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { grupo = b.dataset.grupo; pintar(); } });
+
 function pintar() {
   const curso = pedidos.filter(p => !FINALES.includes(p.estado));
   const hoy = pedidos.filter(p => FINALES.includes(p.estado));
   $('n-curso').textContent = curso.length ? `(${curso.length})` : '';
   $('n-hoy').textContent = hoy.length ? `(${hoy.length})` : '';
   if (vista === 'cierres') { pintarCierres(); return; }
-  const lista = vista === 'curso' ? curso : hoy;
+  if (vista === 'curso') {
+    $('grupos').innerHTML = Object.entries(GRUPOS).map(([k, [t, f]]) => `<button type="button" class="boton sec chico ${k === grupo ? 'activa' : ''}" aria-pressed="${k === grupo}" data-grupo="${k}">${t} (${curso.filter(f).length})</button>`).join('');
+  }
+  const lista = vista === 'curso' ? curso.filter(GRUPOS[grupo][1]).filter(coincide).sort((a, b) => orden(a) - orden(b) || a.numero - b.numero) : hoy;
   if (!lista.length) {
-    $('lista').innerHTML = `<div class="vacio">${vista === 'curso' ? 'No hay pedidos en curso.' : 'Todavía no hay pedidos terminados hoy.'}</div>`;
+    $('lista').innerHTML = `<div class="vacio">${vista !== 'curso' ? 'Todavía no hay pedidos terminados hoy.' : curso.length ? 'No hay pedidos acá.' : 'No hay pedidos en curso.'}</div>`;
     return;
   }
   $('lista').innerHTML = lista.map(p => `
     <div class="pedido">
       <div>
-        <b>#${p.numero} · ${esc(p.cliente_nombre)}</b> <span class="pastilla ${p.estado}">${ESTADOS[p.estado] || p.estado}</span>
+        <b>#${p.numero} · ${esc(p.cliente_nombre)}</b> <span class="pastilla ${pastilla(p)[1]}">${pastilla(p)[0]}</span>
         <div class="dato">
-          ${p.forma_pago === 'efectivo' ? 'Efectivo' : 'Ya pagó'} · Pedido ${gs(p.monto_pedido)}
-          · Envío ${p.envio ? `${gs(p.envio)} (${String(p.distancia_km).replace('.', ',')} km)` : '—'}
+          Pedido ${gs(p.monto_pedido)}${p.envio ? ` + envío ${gs(p.envio)} (${String(p.distancia_km).replace('.', ',')} km) = <b>${gs(total(p))}</b>` : ''}
+          ${p.forma_pago ? `· ${ef(p) ? 'Efectivo' : 'Transferencia'}` : ''}
         </div>
+        ${bloquePaso(p)}
         ${p.cliente_referencia ? `<div class="dato">Referencia: ${esc(p.cliente_referencia)}</div>` : ''}
         ${p.motivo_cancelacion ? `<div class="dato">Motivo: ${esc(p.motivo_cancelacion)}</div>` : ''}
-        <div class="dato">Creado ${new Date(p.creado_en).toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' })}</div>
+        <div class="dato">${p.cliente_telefono ? `Tel. ${esc(p.cliente_telefono)} · ` : ''}Creado ${new Date(p.creado_en).toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' })}</div>
         ${p.estado === 'buscando_driver' && ['demora_local', 'driver_cancela', 'local_pide_otro', 'admin'].includes(local.salidas?.[p.id]) ? `<p>${{
           demora_local: `<b>El driver esperó ${ajustes.minutos_espera_local} minutos y se fue.</b> `, driver_cancela: '<b>El driver no pudo seguir.</b> ' }[local.salidas[p.id]] || ''}Ya estamos buscando otro automáticamente. Tené el pedido listo.</p>` : ''}
         ${bloqueDriver(p)}
@@ -538,10 +562,15 @@ async function pintarCierres() {
 }
 document.querySelectorAll('[data-vista]').forEach(b => b.addEventListener('click', () => {
   vista = b.dataset.vista;
+  $('filtros').classList.toggle('oculto', vista !== 'curso');
   document.querySelectorAll('[data-vista]').forEach(x => x.classList.toggle('activa', x === b));
   pintar();
 }));
 
+$('lista').addEventListener('change', ev => {
+  const c = ev.target.closest('[data-llego]');
+  if (c) accion(c, 'confirmar_pago', { p_pedido: c.dataset.llego, p_forma: 'pagado' }, 'preparando');
+});
 $('lista').addEventListener('click', ev => {
   const b = ev.target.closest('button');
   if (!b) return;
@@ -551,6 +580,8 @@ $('lista').addEventListener('click', ev => {
     return;
   }
   const d = b.dataset;
+  if (d.efectivo) { accion(b, 'confirmar_pago', { p_pedido: d.efectivo, p_forma: 'efectivo' }, 'preparando'); return; }
+  if (d.pedir) { accion(b, 'pedir_driver', { p_pedido: d.pedir }, 'buscando_driver'); return; }
   if (d.retiro) { accion(b, 'confirmar_retiro', { p_pedido: d.retiro }); return; }
   if (d.confirmo) { accion(b, 'confirmar_problema', { p_problema: d.confirmo, p_ok: true }); return; }
   if (d.nollego) {
@@ -601,10 +632,10 @@ async function copiar(texto, boton) {
 function mostrarLink(p, nuevo) {
   const link = BASE_LINK + p.codigo_link;
   const primer = (p.cliente_nombre || '').split(' ')[0];
-  const mensaje = `Hola ${primer}, tu pedido de ${actual.nombre} sale con Red Delivery. Tocá este link y enviá tu ubicación con un toque: ${link}\nCon el mismo link vas a poder seguir tu pedido en vivo.`;
+  const mensaje = `Hola ${primer}, tu pedido de ${actual.nombre} va con Red Delivery. Marcá tu ubicación acá y te sale el total con el envío: ${link}\nCon el mismo link elegís cómo pagar y seguís tu pedido en vivo.`;
   abrirModal(`
     <h2>${nuevo ? `Pedido #${p.numero} creado` : `Link del pedido #${p.numero}`}</h2>
-    <p>Mandale este link a tu cliente por tu WhatsApp. Ahí envía su ubicación y después sigue el pedido.</p>
+    <p>Mandale este link a tu cliente por tu WhatsApp. Ahí marca su ubicación, ve el total, elige cómo pagar y después sigue el pedido.</p>
     <div class="link-caja">${esc(link)}</div>
     <p class="fila">
       <button class="boton" id="copiar-link">Copiar link</button>

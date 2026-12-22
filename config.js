@@ -17,6 +17,8 @@ export const gs = n => 'Gs. ' + Math.round(n || 0).toLocaleString('es-PY');
 
 export const ESTADOS = {
   esperando_ubicacion: 'Esperando ubicación del cliente',
+  cotizado:            'Esperando el pago',
+  preparando:          'Cocinando',
   buscando_driver:     'Buscando driver',
   driver_asignado:     'Driver yendo al local',
   en_local:            'Driver en el local',

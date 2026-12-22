@@ -26,13 +26,8 @@ let mapa = null;
 let capas = [];
 let enPasoUbicacion = false;
 
-const PASOS = [
-  ['buscando_driver', 'Buscando driver'],
-  ['driver_asignado', 'El driver va al local'],
-  ['en_local',        'El driver está en el local'],
-  ['en_camino',       'Tu pedido va en camino'],
-  ['entregado',       'Entregado'],
-];
+const PASOS = ['Preparando tu pedido', 'El driver va al local', 'Tu pedido va en camino', 'Entregado'];
+const PASO_DE = { preparando: 0, buscando_driver: 0, sin_driver: 0, driver_asignado: 1, en_local: 1, en_camino: 2, problema: 2, entregado: 3 };
 
 async function cargar() {
   if (!/^[a-f0-9]{12}$/.test(codigo)) { mostrarMensaje('Este link no es válido', 'Revisá que lo hayas copiado completo.'); return; }
@@ -42,6 +37,8 @@ async function cargar() {
   if (!pedido.encontrado) { mostrarMensaje('Este link no es válido', 'Revisá que lo hayas copiado completo.'); return; }
   if (pedido.vencido) { mostrarMensaje(`Pedido #${pedido.numero}`, 'Este pedido ya terminó. ¡Gracias por elegir Red Delivery!'); return; }
   if (pedido.estado === 'esperando_ubicacion') { if (!enPasoUbicacion) pasoUbicacion(); return; }
+  if (enPasoUbicacion) return;
+  if (pedido.estado === 'cotizado') { pasoPago(); return; }
   seguimiento();
 }
 
@@ -62,8 +59,8 @@ function pasoUbicacion() {
   app.innerHTML = `
     <div class="tarjeta">
       <h1>Hola ${esc(pedido.cliente_nombre)} 👋</h1>
-      <p><b>${esc(pedido.comercio)}</b> te manda tu pedido <b>#${pedido.numero}</b> con Red Delivery.</p>
-      <p>Para que el driver llegue directo, enviá tu ubicación:</p>
+      <p>Tu pedido <b>#${pedido.numero}</b> de <b>${esc(pedido.comercio)}</b> va con Red Delivery.</p>
+      <p>Marcá dónde te lo llevamos y te mostramos el total:</p>
       <button class="boton ancho" id="gps">📍 Enviar mi ubicación</button>
       <div id="estado-gps" class="ayuda"></div>
     </div>
@@ -121,15 +118,45 @@ function mostrarMapa(punto) {
   };
 }
 
-// ---------------------------------------------------------------- 2. seguimiento
+// ---------------------------------------------------------------- 2. total y forma de pago
+function pasoPago() {
+  const p = pedido, clave = `${p.forma_pago}|${p.acepta_efectivo}|${p.envio}`;
+  if (document.getElementById('total')?.dataset.clave === clave) return;   // sin cambios: no se redibuja
+  const total = gs(p.monto_pedido + p.envio);
+  const cuenta = `<table class="cuenta"><tr><td>Tu pedido</td><td>${gs(p.monto_pedido)}</td></tr>
+    <tr><td>Envío (${String(p.distancia_km).replace('.', ',')} km)</td><td>${gs(p.envio)}</td></tr>
+    <tr class="total"><td>Total</td><td>${total}</td></tr></table>`;
+  app.innerHTML = `<div class="tarjeta" id="total" data-clave="${clave}"><p class="ayuda" style="margin-top:0">${esc(p.comercio)} · Pedido #${p.numero}</p>${p.forma_pago
+    ? `<h1>Transferí ${total}</h1>${cuenta}<p>El local te pasa los datos por WhatsApp. Cuando le llegue, empieza a cocinar.</p>`
+    : `<h1>Esto es lo que pagás</h1>${cuenta}<b>¿Cómo querés pagar?</b>
+      <div class="pago">
+        <button type="button" data-forma="pagado"><b>Transferencia</b><br><span class="ayuda">Le transferís al local antes de que cocine.</span></button>
+        ${p.acepta_efectivo ? '<button type="button" data-forma="efectivo"><b>Efectivo</b><br><span class="ayuda">Le pagás al driver cuando te entrega.</span></button>'
+          : '<div class="ayuda">Este pedido se paga solo por transferencia.</div>'}
+      </div>
+      <div id="error" class="error"></div>
+      <p class="ayuda">El precio del envío ya no cambia, salvo que corrijas tu ubicación.</p>
+      <p style="margin-bottom:0"><button type="button" class="boton sec chico" id="corregir">Corregir mi ubicación</button></p>`}</div>`;
+  if (p.forma_pago) return;
+  document.getElementById('corregir').onclick = pasoUbicacion;
+  const botones = app.querySelectorAll('[data-forma]');
+  botones.forEach(b => { b.onclick = async () => {
+    botones.forEach(x => { x.disabled = true; });
+    const { error } = await sb.rpc('elegir_pago', { p_codigo: codigo, p_forma: b.dataset.forma });
+    if (error) { document.getElementById('error').textContent = mensajeError(error); botones.forEach(x => { x.disabled = false; }); return; }
+    cargar();
+  }; });
+}
+
+// ---------------------------------------------------------------- 3. seguimiento
 function seguimiento() {
   const p = pedido;
   if (p.estado === 'cancelado') {
     mostrarMensaje(`Pedido #${p.numero}`, `Este pedido de ${p.comercio} se canceló. Si tenés dudas, escribile al local.`);
     return;
   }
-  const idx = PASOS.findIndex(([e]) => e === p.estado);
-  const pasos = PASOS.map(([e, texto], i) =>
+  const idx = PASO_DE[p.estado];
+  const pasos = PASOS.map((texto, i) =>
     `<li class="${i < idx || p.estado === 'entregado' ? 'hecho' : i === idx ? 'actual' : ''}">${texto}</li>`).join('');
   const total = (p.monto_pedido || 0) + (p.envio || 0);
   const d = p.driver;

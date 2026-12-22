@@ -77,6 +77,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--naranja); b
   background: #F1E7DD; color: var(--texto);
 }
 .pastilla.esperando_ubicacion { background: #FFF1C2; }
+.pastilla.toca, .pastilla.cotizado, .pastilla.preparando { background: #FFF1C2; }
 .pastilla.buscando_driver, .pastilla.sin_driver { background: #FDEBDD; color: var(--naranja-osc); }
 .pastilla.driver_asignado, .pastilla.en_local, .pastilla.en_camino { background: #DDF1E7; color: var(--verde); }
 .pastilla.entregado { background: var(--verde); color: var(--blanco); }
@@ -153,6 +154,8 @@ body.publica {
 .eta { background: #EEF7F2; border: 1px solid #CFE8DA; border-radius: 10px; padding: .55rem .7rem; }
 .toast { position: fixed; right: 1rem; top: 1rem; z-index: 50; pointer-events: none; /* arriba y sin frenar toques: no tapa los botones del pedido */ max-width: 360px; background: #2A1E16; color: #fff; padding: .8rem 1rem;
          border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.3); font-weight: 600; animation: entrar-toast .3s ease; }
+#avisos { position: fixed; right: 1rem; top: 1rem; z-index: 1001; display: grid; gap: .5rem; pointer-events: none; }
+#avisos .toast { position: static; }
 @keyframes entrar-toast { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
 .verde-suave { background: #EEF7F2 !important; border-color: #CFE8DA !important; color: #1C7C54 !important; }
 /* ---------- Verificación en 2 pasos ---------- */
@@ -169,3 +172,17 @@ body.publica {
 .check input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--verde); }
 .problema-caja { margin-top: .6rem; padding: .8rem; border-radius: 12px; border: 2px solid var(--naranja); background: var(--blanco); }
 .problema-caja h3 { font-size: 1.05rem; }
+/* ---------- Primero el precio: grupos del local y total del cliente ---------- */
+.filtros { display: flex; gap: .4rem; flex-wrap: wrap; margin: .6rem 0; }
+.filtros button.activa, .filtros button.activa:hover { background: var(--texto); color: var(--blanco); border-color: var(--texto); }
+.siguiente { margin: .5rem 0; }
+.siguiente .check { margin: 0; font-weight: 600; }
+.cuenta { width: 100%; border-collapse: collapse; margin: .6rem 0; }
+.cuenta td { padding: .4rem 0; border-top: 1px solid var(--borde); }
+.cuenta td:last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cuenta tr:first-child td { border-top: 0; }
+.cuenta tr.total td { font-weight: 800; font-size: 1.3rem; border-top: 2px solid var(--texto); }
+.pago { display: grid; gap: .5rem; margin: .7rem 0; }
+.pago button { text-align: left; padding: .75rem; border: 1px solid var(--borde); border-radius: 10px; background: var(--blanco); font: inherit; color: var(--texto); cursor: pointer; }
+.pago button:hover { border-color: var(--naranja); background: #FDEBDD; }
+.pago button:disabled { opacity: .55; cursor: default; }
