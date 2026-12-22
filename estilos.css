@@ -151,7 +151,7 @@ body.publica {
 .driver-caja { margin-top: .5rem; padding: .6rem .7rem; border-radius: 10px; background: #EEF7F2; border: 1px solid #CFE8DA; font-size: .92rem; }
 .driver-caja a.boton { text-decoration: none; }
 .eta { background: #EEF7F2; border: 1px solid #CFE8DA; border-radius: 10px; padding: .55rem .7rem; }
-.toast { position: fixed; right: 1rem; bottom: 1rem; z-index: 50; max-width: 360px; background: #2A1E16; color: #fff; padding: .8rem 1rem;
+.toast { position: fixed; right: 1rem; top: 1rem; z-index: 50; pointer-events: none; /* arriba y sin frenar toques: no tapa los botones del pedido */ max-width: 360px; background: #2A1E16; color: #fff; padding: .8rem 1rem;
          border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.3); font-weight: 600; animation: entrar-toast .3s ease; }
 @keyframes entrar-toast { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
 .verde-suave { background: #EEF7F2 !important; border-color: #CFE8DA !important; color: #1C7C54 !important; }
