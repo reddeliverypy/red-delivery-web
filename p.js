@@ -125,7 +125,7 @@ function mostrarMapa(punto) {
 function seguimiento() {
   const p = pedido;
   if (p.estado === 'cancelado') {
-    mostrarMensaje(`Pedido #${p.numero}`, `${p.comercio} canceló este pedido. Si tenés dudas, escribile al local.`);
+    mostrarMensaje(`Pedido #${p.numero}`, `Este pedido de ${p.comercio} se canceló. Si tenés dudas, escribile al local.`);
     return;
   }
   const idx = PASOS.findIndex(([e]) => e === p.estado);

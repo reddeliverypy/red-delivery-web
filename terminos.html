@@ -38,44 +38,59 @@
       <ul>
         <li>El local crea cada pedido con los datos del cliente y le manda el link para que marque su ubicación. El precio del envío se calcula según la distancia y las <b>tarifas vigentes</b>, que se muestran en el panel antes de confirmar.</li>
         <li>El local es responsable de la comida: calidad, higiene, cantidad, empaque, precio y que el pedido esté listo cuando llega el driver.</li>
-        <li>El local puede cancelar un pedido mientras se busca driver. Una vez que un driver aceptó, la cancelación se coordina con soporte.</li>
-        <li><b>Cierres:</b> en forma periódica se arma un cierre con los pedidos entregados. Por cada pedido, el local rinde a Red Delivery el envío que pagó el cliente más el cargo de servicio vigente. El cierre se paga dentro del plazo que figura en el panel. <b>Si no se paga a tiempo, la cuenta se bloquea</b> y no se pueden pedir drivers hasta ponerse al día.</li>
+        <li>El local puede cancelar un pedido sin costo hasta que el driver lo retira. Después del retiro se aplica la sección 5.</li>
+        <li><b>Espera:</b> si el pedido no está listo dentro del tiempo de espera vigente (hoy, 10 minutos), el driver puede irse y la plataforma busca otro.</li>
+        <li><b>Pagos al retirar:</b> si el cliente ya le pagó al local, el local le paga al driver el envío menos la comisión del driver. Si el cliente paga en efectivo, el driver le paga al local la comida más la comisión del driver. La plataforma muestra el monto exacto, y el local lo confirma ahí mismo.</li>
+        <li>Antes de marcar un pedido como ya pagado, el local tiene que verificar que recibió la transferencia. Si no la verificó, la pérdida es del local.</li>
+        <li><b>Cierres:</b> en forma periódica se arma un cierre con los pedidos entregados. Por cada uno, el local transfiere a Red Delivery su cargo de servicio y la comisión del driver, que ya le quedó en el retiro. El cierre se paga dentro del plazo que figura en el panel. <b>Si no se paga a tiempo, la cuenta se bloquea</b> y no se pueden pedir drivers hasta ponerse al día.</li>
         <li>El local no puede usar la plataforma para enviar productos prohibidos, peligrosos o ilegales.</li>
       </ul>
 
       <h2>4. Para los drivers</h2>
       <ul>
-        <li>El driver usa su propia moto, celular y equipo. La modalidad de trabajo, los turnos y las zonas son los que Red Delivery informe en cada momento, y pueden cambiar.</li>
+        <li>El driver usa su propia moto, celular y equipo. El horario de atención y las zonas son los que Red Delivery informe en cada momento, y pueden cambiar.</li>
         <li>Para ser aprobado y seguir activo hay que tener moto, licencia de conducir vigente, cédula verde, mochila térmica y <b>seguro vigente</b>, y mantener actualizadas las fotos en la app.</li>
         <li>El driver se compromete a cumplir las normas de tránsito, tratar con respeto al local y al cliente, cuidar el pedido y no abrirlo.</li>
         <li>El pedido se entrega solo cuando el cliente da el <b>código de entrega</b> correcto.</li>
-        <li><b>Pagos en efectivo:</b> si el cliente paga en efectivo, el driver le paga el pedido al local al retirarlo y le cobra al cliente el pedido más el envío. Los montos se muestran en la app.</li>
-        <li><b>Ganancias:</b> el driver gana un monto por cada envío entregado, según las tarifas vigentes. Red Delivery le transfiere sus ganancias a la cuenta bancaria que cargó, con la frecuencia que se informe en la app, y le avisa con una alerta.</li>
+        <li><b>Pagos en efectivo:</b> si el cliente paga en efectivo, el driver le paga al local, al retirar, la comida más su comisión, y le cobra al cliente la comida más el envío. Los montos se muestran en la app.</li>
+        <li><b>Ganancias:</b> por cada envío entregado, el driver gana el envío menos la comisión vigente. Cobra en el momento: del local, si el pedido ya estaba pagado, o del cliente, si es en efectivo. <b>Red Delivery no recibe ni transfiere esa plata.</b></li>
+        <li><b>Seguro:</b> el seguro es del driver y corre por su cuenta. El driver declara que lo cubre mientras hace delivery. Red Delivery no contrata ningún seguro para el driver, su moto ni terceros.</li>
         <li>Red Delivery puede <b>suspender</b> a un driver si vence su seguro o sus documentos, si recibe reclamos graves o si no cumple estos términos.</li>
       </ul>
 
-      <h2>5. Para los clientes de los locales</h2>
+      <h2>5. Pedidos que no se entregan</h2>
+      <p>Paga quien causó el problema. La plataforma decide en forma automática, con el GPS, los tiempos de espera, las llamadas y lo que confirmó cada uno. Por un pedido no entregado <b>no se cobra ninguna comisión</b>.</p>
+      <ul>
+        <li><b>El cliente no aparece, se arrepiente o marcó mal la ubicación, o el local se equivocó:</b> el driver devuelve la comida al local. En efectivo, el local le devuelve lo que pagó al retirar más la compensación por el viaje vigente (hoy, Gs. 7.000). Por transferencia, el driver se queda con lo que recibió al retirar.</li>
+        <li><b>El driver dañó o no entregó la comida:</b> la cubre el driver. En efectivo, el local le devuelve la comisión. Por transferencia, el driver le paga al local la comida y le devuelve lo que recibió al retirar.</li>
+        <li><b>Accidente o robo:</b> el driver tiene que subir la denuncia o el parte dentro de las 48 horas. Si Red Delivery aprueba el caso, cubre la comida hasta el máximo vigente (hoy, Gs. 200.000), con un descuento en los cierres del local. Si no lo aprueba o falta la denuncia, la cubre el driver. Esto cubre solo la comida: no es un seguro.</li>
+        <li><b>Si no estás de acuerdo:</b> el local tiene 5 minutos para contar su versión, y los dos pueden avisar si no recibieron la plata. Red Delivery revisa el reclamo. Mientras tanto vale la decisión de la plataforma.</li>
+        <li>Hasta que confirmen que arreglaron la plata, el driver no recibe pedidos nuevos y el local puede quedar sin pedir drivers.</li>
+        <li>Si un cliente que pagaba en efectivo no recibe su pedido, desde ese momento solo puede pagar por transferencia.</li>
+      </ul>
+
+      <h2>6. Para los clientes de los locales</h2>
       <p>El cliente usa el link que le manda el local para marcar dónde recibir el pedido y seguirlo. Le da el código de entrega al driver <b>solo cuando tiene el pedido en la mano</b>. Cualquier reclamo por la comida (sabor, cantidad, faltantes o precio) se hace directamente con el local.</p>
 
-      <h2>6. Tiempos estimados</h2>
+      <h2>7. Tiempos estimados</h2>
       <p>Los tiempos de llegada que muestra la plataforma son <b>aproximados</b>. Pueden cambiar por el tránsito, el clima, la demora del local en preparar el pedido u otras causas.</p>
 
-      <h2>7. Responsabilidad</h2>
+      <h2>8. Responsabilidad</h2>
       <p>Red Delivery pone a disposición la tecnología para conectar locales y drivers, y trabaja para que funcione bien y sin cortes. No es responsable por la comida, por demoras o problemas causados por el local, el driver, el cliente, terceros o fallas de internet o de los celulares, ni por daños indirectos. Esto no limita los derechos que la Ley 1334/98 de Defensa del Consumidor y del Usuario les reconoce a los consumidores.</p>
 
-      <h2>8. Uso prohibido</h2>
+      <h2>9. Uso prohibido</h2>
       <p>No está permitido usar la plataforma para fraudes, crear cuentas falsas o a nombre de otra persona, molestar a otros usuarios, intentar acceder a datos ajenos o afectar el funcionamiento del sistema. Red Delivery puede suspender o cerrar las cuentas que lo hagan.</p>
 
-      <h2>9. Marca y contenido</h2>
+      <h2>10. Marca y contenido</h2>
       <p>El nombre Red Delivery, el logo, la web y la app pertenecen a sus titulares. No se pueden copiar ni usar sin permiso.</p>
 
-      <h2>10. Cambios y cierre de cuenta</h2>
+      <h2>11. Cambios y cierre de cuenta</h2>
       <p>Podemos cambiar estos términos y las tarifas. Los cambios se publican en esta página y, si son importantes, te avisamos antes. Podés cerrar tu cuenta cuando quieras escribiéndonos, después de pagar lo que esté pendiente.</p>
 
-      <h2>11. Ley aplicable</h2>
+      <h2>12. Ley aplicable</h2>
       <p>Estos términos se rigen por las leyes de la República del Paraguay, incluida la Ley 4868/13 de Comercio Electrónico. Cualquier diferencia se resuelve ante los tribunales competentes del país.</p>
 
-      <h2>12. Contacto</h2>
+      <h2>13. Contacto</h2>
       <p>Mail: <b>reddeliverypy@gmail.com</b></p>
 
       <p class="ayuda" style="margin-top:1.6rem"><a href="privacidad.html">Política de privacidad</a> · <a href="index.html">Volver al inicio</a></p>

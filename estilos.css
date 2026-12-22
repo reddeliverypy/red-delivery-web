@@ -107,13 +107,13 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--naranja); b
 .pasos li.hecho::before { background: var(--verde); border-color: var(--verde); }
 .pasos li.actual { color: var(--texto); font-weight: 700; }
 .pasos li.actual::before { background: var(--naranja); border-color: var(--naranja); }
-.pestanas { display: flex; gap: .5rem; margin-bottom: .75rem; }
+.pestanas { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
 .pestanas button { flex: 0 0 auto; }
 .pestanas button.activa, .pestanas button.activa:hover { background: var(--texto); color: var(--blanco); border-color: var(--texto); }
 .oculto { display: none !important; }
 
 /* Mis cierres: resumen en 3 columnas y tabla de detalle */
-.resumen-cierre { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .6rem 0; text-align: center; }
+.resumen-cierre { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .5rem; margin: .6rem 0; text-align: center; }
 .resumen-cierre > div { background: var(--blanco); border: 1px solid var(--borde); border-radius: 10px; padding: .5rem .3rem; }
 .resumen-cierre b { display: block; font-size: 1.1rem; margin-top: .15rem; }
 .detalle-cierre { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: .4rem; }
@@ -158,3 +158,14 @@ body.publica {
 /* ---------- Verificación en 2 pasos ---------- */
 .qr-2fa { display: block; margin: .75rem auto; width: 200px; height: 200px; background: #fff; padding: 8px; border-radius: 10px; border: 1px solid var(--borde); }
 .codigo-2fa { font-size: 1.6rem; letter-spacing: .5rem; text-align: center; }
+/* ---------- Plata del retiro y problemas ---------- */
+.plata { border-radius: 12px; padding: .8rem; margin: .6rem 0; background: #FDEBDD; border: 1px solid #F3C9AC; }
+.plata b.m { display: block; font-size: 1.5rem; color: var(--naranja-osc); }
+.plata.recibe { background: #EEF7F2; border-color: #CFE8DA; }
+.plata.recibe b.m { color: var(--verde); }
+.reloj { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-top: .6rem; background: #FFF1C2; border-radius: 10px; padding: .6rem .8rem; font-weight: 600; }
+.reloj b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.check { display: flex; gap: .6rem; align-items: flex-start; margin: .6rem 0; cursor: pointer; }
+.check input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--verde); }
+.problema-caja { margin-top: .6rem; padding: .8rem; border-radius: 12px; border: 2px solid var(--naranja); background: var(--blanco); }
+.problema-caja h3 { font-size: 1.05rem; }

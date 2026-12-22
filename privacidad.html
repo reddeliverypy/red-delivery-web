@@ -34,8 +34,8 @@
       <table>
         <tr><th>Quién</th><th>Datos</th></tr>
         <tr><td><b>Locales gastronómicos</b></td><td>Nombre del local, dirección y ubicación en el mapa, teléfono, mail y contraseña de la cuenta (la contraseña se guarda cifrada; nadie puede verla), los pedidos que crean y los cierres y pagos.</td></tr>
-        <tr><td><b>Drivers</b></td><td>Nombre, cédula, celular, mail y contraseña; datos de la moto (marca, color y chapa); cuenta bancaria para cobrar (banco, número y titular); fotos de cédula (frente y dorso), licencia, cédula verde, mochila térmica y seguro, con su fecha de vencimiento; la <b>ubicación del celular mientras está conectado</b> para recibir pedidos; los pedidos hechos, las ganancias y los pagos.</td></tr>
-        <tr><td><b>Clientes de los locales</b></td><td>Nombre, teléfono y notas que el local carga al crear el pedido; la ubicación de entrega y la referencia que el cliente marca desde el link; el código de entrega y, si lo deja, un comentario.</td></tr>
+        <tr><td><b>Drivers</b></td><td>Nombre, cédula, celular, mail y contraseña; datos de la moto (marca, color y chapa); cuenta bancaria, si la carga (banco, número y titular); fotos de cédula (frente y dorso), licencia, cédula verde, mochila térmica y seguro, con su fecha de vencimiento; la <b>ubicación del celular mientras está conectado</b> para recibir pedidos; los pedidos hechos y las ganancias; si hay un problema, lo que cuenta, las fotos del paquete o del problema, las veces que tocó "Llamar" y la denuncia o el parte.</td></tr>
+        <tr><td><b>Clientes de los locales</b></td><td>Nombre, teléfono y notas que el local carga al crear el pedido; la ubicación de entrega y la referencia que el cliente marca desde el link; el código de entrega y, si lo deja, un comentario. Si un pedido en efectivo no se pudo entregar porque el cliente no apareció, lo registramos con su teléfono para que los próximos sean solo por transferencia.</td></tr>
         <tr><td><b>Todos</b></td><td>Datos técnicos básicos para que el servicio funcione y sea seguro: fecha y hora de las acciones, un registro de cambios importantes y el identificador del celular para mandar notificaciones.</td></tr>
       </table>
       <p>No pedimos ni guardamos datos de tarjetas de crédito o débito.</p>
@@ -44,7 +44,8 @@
       <ul>
         <li>Crear y administrar tu cuenta, y verificar la identidad y los documentos de los drivers antes de aprobarlos.</li>
         <li>Ofrecer cada pedido al driver aprobado que esté más cerca, mostrar el seguimiento en tiempo real al local y al cliente, y calcular distancias, tiempos estimados y el precio del envío.</li>
-        <li>Armar los cierres de los locales y los pagos a los drivers.</li>
+        <li>Armar los cierres de los locales y calcular lo que gana cada driver.</li>
+        <li>Decidir quién se hace cargo cuando un pedido no se entrega. La decisión es automática y podés pedir que la revise una persona.</li>
         <li>Mandarte avisos de la plataforma: pedidos nuevos, cambios de estado, pagos y mails de cuenta (confirmación y cambio de contraseña).</li>
         <li>Atender consultas y reclamos, prevenir fraudes y cuidar la seguridad de todos.</li>
         <li>Cumplir con obligaciones legales, contables e impositivas.</li>
@@ -57,6 +58,7 @@
       <h2>5. Con quién compartimos datos</h2>
       <ul>
         <li><b>Durante un pedido</b>, y solo lo necesario: el local y el cliente ven el nombre del driver, su moto, color, chapa y ubicación; el local ve también el teléfono del driver; el driver ve la dirección del local y la ubicación, la referencia y el teléfono del cliente.</li>
+        <li><b>Si hay un problema con un pedido</b>, el local ve lo que contó el driver y la foto del problema. La denuncia la ve solo la administración.</li>
         <li><b>Proveedores que hacen funcionar la plataforma</b>: Supabase (base de datos y archivos), Google (envío de mails), Expo (notificaciones de la app), GitHub (alojamiento de la web) y servicios de mapas y rutas. Algunos de estos proveedores guardan los datos en servidores fuera de Paraguay, con medidas de seguridad.</li>
         <li><b>Autoridades</b>, cuando la ley lo exija o una orden judicial lo pida.</li>
       </ul>
@@ -66,11 +68,11 @@
         <li>Los datos de tu cuenta, mientras la cuenta esté activa.</li>
         <li>Los recorridos de GPS, 30 días.</li>
         <li>Los pedidos, cierres y pagos, el tiempo que exigen las normas contables e impositivas, aunque cierres tu cuenta.</li>
-        <li>Las fotos de documentos de los drivers, mientras la cuenta esté activa. Si cerrás tu cuenta, las borramos, salvo que debamos conservarlas por un reclamo pendiente o por ley.</li>
+        <li>Las fotos de documentos y de problemas de los drivers, mientras la cuenta esté activa. Si cerrás tu cuenta, las borramos, salvo que debamos conservarlas por un reclamo pendiente o por ley.</li>
       </ul>
 
       <h2>7. Cómo los cuidamos</h2>
-      <p>La conexión es cifrada. Cada usuario ve solo lo que le corresponde. Las fotos de documentos están en un almacenamiento privado al que solo accede la administración. El panel de administración pide verificación en 2 pasos. Ningún sistema es 100 % infalible, pero trabajamos para proteger tus datos y te vamos a avisar si ocurre un problema que te afecte.</p>
+      <p>La conexión es cifrada. Cada usuario ve solo lo que le corresponde. Las fotos están en un almacenamiento privado: los documentos los ve solo la administración. El panel de administración pide verificación en 2 pasos. Ningún sistema es 100 % infalible, pero trabajamos para proteger tus datos y te vamos a avisar si ocurre un problema que te afecte.</p>
 
       <h2>8. Tus derechos</h2>
       <p>De acuerdo con la Constitución Nacional (artículos 33 y 135) y la normativa paraguaya vigente sobre protección de datos personales, podés pedirnos en cualquier momento:</p>

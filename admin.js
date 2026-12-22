@@ -73,7 +73,7 @@ async function activar2Pasos(f) {
   const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Red Delivery admin ' + Date.now() });
   if (error) { $('vista').innerHTML = `<div class="tarjeta error">${esc(mensajeError(error))}</div>`; return; }
   $('vista').innerHTML = formCodigo('Activá la verificación en 2 pasos', `
-    <p>Para proteger el panel (desde acá se marcan pagos y cierres), además de la contraseña vas a usar un código del celular.</p>
+    <p>Para proteger el panel (desde acá se resuelven problemas y se marcan cierres), además de la contraseña vas a usar un código del celular.</p>
     <ol>
       <li>Instalá en tu celular <b>Google Authenticator</b> (o Microsoft Authenticator) desde Play Store.</li>
       <li>Abrila, tocá <b>+</b> → <b>Escanear un código QR</b> y apuntá a este código:</li>
@@ -97,19 +97,19 @@ async function contadores() {
   const [d, c, p, co] = await Promise.all([
     sb.from('drivers').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
     sb.from('cierres').select('id', { count: 'exact', head: true }).in('estado', ['pendiente', 'vencido']),
-    sb.from('pagos_driver').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
+    sb.from('problemas').select('id', { count: 'exact', head: true }).or('estado.eq.en_revision,reclamo.is.true'),
     sb.from('comercios').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
   ]);
   $('n-comercios').textContent = co.count ? `(${co.count})` : '';
   $('n-drivers').textContent = d.count ? `(${d.count})` : '';
   $('n-cierres').textContent = c.count ? `(${c.count})` : '';
-  $('n-pagos').textContent = p.count ? `(${p.count})` : '';
+  $('n-problemas').textContent = p.count ? `(${p.count})` : '';
 }
 
 function mostrar() {
   clearInterval(reloj);
   if (mapa) { mapa.remove(); mapa = null; }
-  ({ vivo: enVivo, drivers: drivers, comercios: comercios, cierres: cierres, pagos: pagos, ajustes: ajustes })[vista]();
+  ({ vivo: enVivo, drivers: drivers, comercios: comercios, cierres: cierres, problemas: problemas, ajustes: ajustes })[vista]();
 }
 
 function error(e) { alert(mensajeError(e)); }
@@ -133,31 +133,52 @@ async function enVivo() {
 
   const cargar = async () => {
     const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
-    const [ped, drv, ubi, com, hoyEnt] = await Promise.all([
-      sb.from('pedidos').select('id, numero, estado, cliente_nombre, envio, forma_pago, creado_en, comercios(nombre), drivers(nombre)')
+    const [ped, drv, ubi, com, hoyEnt, aj, llegadas] = await Promise.all([
+      sb.from('pedidos').select('id, numero, estado, cliente_nombre, envio, monto_pedido, comision_driver, forma_pago, creado_en, buscando_desde, en_local_en, retirado_en, pago_local_en, comercios(nombre), drivers(nombre)')
         .not('estado', 'in', '(entregado,cancelado)').order('numero'),
       sb.from('drivers').select('id, nombre, conectado, estado'),
       sb.from('ubicaciones_actuales').select('*'),
       sb.from('comercios').select('nombre, lat, lng, estado'),
       sb.from('pedidos').select('envio, comision_driver, comision_comercio').eq('estado', 'entregado').gte('entregado_en', hoy.toISOString()),
+      sb.from('ajustes').select('*').single(),
+      sb.from('pedidos').select('asignado_en, en_local_en').gte('en_local_en', hoy.toISOString()),
     ]);
     if (ped.error) { $('lista-vivo').innerHTML = `<div class="error">${esc(mensajeError(ped.error))}</div>`; return; }
     const conectados = (drv.data || []).filter(d => d.conectado);
     const entregados = hoyEnt.data || [];
+    const viajes = (llegadas.data || []).filter(p => p.asignado_en).map(p => (new Date(p.en_local_en) - new Date(p.asignado_en)) / 60000);
+    const llegada = viajes.length ? Math.round(viajes.reduce((s, m) => s + m, 0) / viajes.length) : null;
+    // Plata que se mueve en el retiro y quién la confirmó
+    const plata = p => {
+      if (!['driver_asignado', 'en_local', 'en_camino'].includes(p.estado)) return '—';
+      const ef = p.forma_pago === 'efectivo', m = gs(ef ? p.monto_pedido + p.comision_driver : p.envio - p.comision_driver);
+      if (p.estado !== 'en_camino') return `${ef ? 'Driver paga' : 'Local paga'} ${m}${p.pago_local_en ? ' · ✓ local' : ''}`;
+      return `${ef ? 'Driver pagó' : 'Local pagó'} ${m} ${p.pago_local_en ? '✓✓' : '✓ · <b>falta el local</b>'}`;
+    };
+    // Tiempo esperando en el local (se corta al retirar)
+    const espera = p => p.en_local_en ? `${Math.round((new Date(p.retirado_en || Date.now()) - new Date(p.en_local_en)) / 60000)} min` : '—';
+    const radio = p => {
+      const s = (Date.now() - new Date(p.buscando_desde)) / 1000, a = aj.data;
+      return !a || !p.buscando_desde ? '' : ` a ${s < a.segundos_ampliar ? a.radio_1_km : s < a.segundos_ampliar * 2 ? a.radio_2_km : a.radio_oferta_km} km`;
+    };
     const ganancia = entregados.reduce((s, p) => s + p.comision_driver + p.comision_comercio, 0);
     $('resumen').innerHTML = `
       <div class="tarjeta"><b>${ped.data.length}</b><span class="ayuda">pedidos en curso</span></div>
       <div class="tarjeta"><b>${conectados.length}</b><span class="ayuda">drivers conectados</span></div>
       <div class="tarjeta"><b>${entregados.length}</b><span class="ayuda">entregados hoy</span></div>
-      <div class="tarjeta"><b>${gs(ganancia)}</b><span class="ayuda">ganancia de hoy</span></div>`;
+      <div class="tarjeta"><b>${gs(ganancia)}</b><span class="ayuda">ganancia de hoy</span></div>
+      <div class="tarjeta"><b>${llegada == null ? "—" : llegada + " min"}</b><span class="ayuda">llegada al local, meta 5</span></div>`;
     $('lista-vivo').innerHTML = ped.data.length ? `<div class="scroll"><table>
-      <tr><th>#</th><th>Local</th><th>Cliente</th><th>Estado</th><th>Driver</th><th class="num">Hace</th><th></th></tr>
+      <tr><th>#</th><th>Local</th><th>Cliente</th><th>Estado</th><th>Driver</th><th>Plata al retirar</th><th class="num">Espera</th><th class="num">Hace</th><th></th></tr>
       ${ped.data.map(p => `<tr><td>${p.numero}</td><td>${esc(p.comercios?.nombre)}</td><td>${esc(p.cliente_nombre)}</td>
-        <td><span class="pastilla ${p.estado}">${ESTADOS[p.estado]}</span></td><td>${esc(p.drivers?.nombre || '—')}</td>
+        <td><span class="pastilla ${p.estado}">${ESTADOS[p.estado]}${p.estado === 'buscando_driver' ? radio(p) : ''}</span></td><td>${esc(p.drivers?.nombre || '—')}</td>
+        <td>${plata(p)}</td><td class="num">${espera(p)}</td>
         <td class="num">${minutos(p.creado_en)} min</td>
         <td style="white-space:nowrap">
           ${['driver_asignado', 'en_local'].includes(p.estado) ? `<button class="boton sec chico" data-liberar="${p.id}" data-num="${p.numero}">Liberar</button>` : ''}
-          <button class="boton sec chico" style="color:var(--rojo)" data-cancelar="${p.id}" data-num="${p.numero}">Cancelar</button>
+          ${['en_camino', 'problema'].includes(p.estado)
+            ? `<button class="boton sec chico" data-resolver="${p.id}" data-num="${p.numero}">Resolver</button>`
+            : `<button class="boton sec chico" style="color:var(--rojo)" data-cancelar="${p.id}" data-num="${p.numero}">Cancelar</button>`}
         </td></tr>`).join('')}</table></div>`
       : '<div class="vacio">No hay pedidos en curso.</div>';
 
@@ -171,6 +192,7 @@ async function enVivo() {
   };
   $('lista-vivo').onclick = async ev => {
     const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.resolver) { formResolver(b.dataset.resolver, b.dataset.num, cargar); return; }
     if (b.dataset.liberar) {
       const motivo = prompt(`Liberar el pedido #${b.dataset.num}: se le saca al driver y se busca otro.\nMotivo (queda registrado):`, 'El driver no aparece');
       if (motivo === null) return;
@@ -194,12 +216,14 @@ async function enVivo() {
 // ---------------------------------------------------------------- DRIVERS
 async function drivers() {
   $('vista').innerHTML = '<div class="vacio">Cargando…</div>';
-  const [{ data, error: e }, mails] = await Promise.all([
+  const [{ data, error: e }, mails, res] = await Promise.all([
     sb.from('drivers').select('*, documentos_driver(*)').order('creado_en', { ascending: false }),
     sb.rpc('mails_de_drivers'),
+    sb.rpc('resumen_drivers'),
   ]);
   if (e) { $('vista').innerHTML = `<div class="error">${esc(mensajeError(e))}</div>`; return; }
   const mail = Object.fromEntries((mails.data || []).map(m => [m.driver_id, m.email]));
+  const resumen = Object.fromEntries((res.data || []).map(r => [r.driver_id, r]));
   const orden = { pendiente: 0, aprobado: 1, suspendido: 2 };
   data.sort((a, b) => orden[a.estado] - orden[b.estado]);
 
@@ -216,7 +240,9 @@ async function drivers() {
         ${d.conectado ? '<span class="pastilla en_camino">conectado</span>' : ''}
         <div class="dato">${esc(mail[d.id] || '')} · Tel. ${esc(d.telefono || '—')} · CI ${esc(d.cedula || '—')}</div>
         <div class="dato">${esc(d.vehiculo)} ${esc([d.marca, d.color].filter(Boolean).join(' '))} · chapa ${esc(d.chapa || '—')}</div>
-        <div class="dato">Cobra en: ${esc([d.banco, d.cuenta_numero, d.cuenta_titular].filter(Boolean).join(' · ') || '—')}</div>
+        <div class="dato">Cuenta (opcional): ${esc([d.banco, d.cuenta_numero, d.cuenta_titular].filter(Boolean).join(' · ') || '—')}</div>
+        <div class="dato">Últimos 30 días: llega al local en ${resumen[d.id]?.llegada_minutos ?? '—'} min · pedidos que dejó: ${resumen[d.id]?.pedidos_que_dejo ?? 0} · problemas a su cargo: ${resumen[d.id]?.problemas_del_driver ?? 0}</div>
+        <div class="dato">${d.seguro_delivery_en ? '✓ Confirmó que su seguro cubre delivery' : '<b>Falta que confirme que su seguro cubre delivery</b>'}</div>
         <div class="dato">Seguro vence: ${d.seguro_vence || '—'} ${d.motivo_suspension ? `· Motivo: ${esc(d.motivo_suspension)}` : ''}</div>
       </div>
       <div class="ficha"><table>${docs}</table>
@@ -265,11 +291,17 @@ async function drivers() {
 // ---------------------------------------------------------------- COMERCIOS
 async function comercios() {
   $('vista').innerHTML = '<div class="vacio">Cargando…</div>';
-  const [{ data, error: e }, usuarios] = await Promise.all([
+  const [{ data, error: e }, usuarios, res] = await Promise.all([
     sb.from('comercios').select('*').order('nombre'),
     sb.rpc('usuarios_de_comercios'),
+    sb.rpc('resumen_comercios'),
   ]);
   if (e) { $('vista').innerHTML = `<div class="error">${esc(mensajeError(e))}</div>`; return; }
+  const resumen = Object.fromEntries((res.data || []).map(r => [r.comercio_id, r]));
+  const metricas = c => {
+    const r = resumen[c.id] || {}, rojo = (t, mal) => mal ? `<b style="color:var(--rojo)">${t}</b>` : t;
+    return `Últimos 30 días: espera ${rojo(r.espera_minutos == null ? '—' : `${r.espera_minutos} min`, r.espera_minutos >= 10)} · ${rojo(`drivers que se fueron por demora: ${r.drivers_que_se_fueron ?? 0}`, r.drivers_que_se_fueron > 2)} · problemas del local: ${r.problemas_del_local ?? 0}`;
+  };
   const usu = {};
   (usuarios.data || []).forEach(u => { (usu[u.comercio_id] ||= []).push(`${u.email} (${u.rol_local})`); });
 
@@ -280,6 +312,7 @@ async function comercios() {
       <div><b>${esc(c.nombre)}</b> <span class="pastilla ${c.estado === 'activo' ? 'entregado' : c.estado === 'bloqueado' ? 'cancelado' : 'esperando_ubicacion'}">${c.estado}</span>
         <div class="dato">${esc(c.direccion || '—')} · Tel. ${esc(c.telefono || '—')} ${c.lat == null ? '· <b>sin ubicación</b>' : ''}</div>
         <div class="dato">Usuarios: ${esc((usu[c.id] || []).join(', ') || 'ninguno')}</div>
+        <div class="dato">${metricas(c)}</div>
         ${c.motivo_bloqueo ? `<div class="dato">Motivo: ${esc(c.motivo_bloqueo)}</div>` : ''}</div>
       <div class="acciones">
         <button class="boton sec chico" data-editar="${c.id}">Editar</button>
@@ -348,12 +381,12 @@ async function cierres() {
       <button class="boton sec chico" style="flex:0 0 auto" id="cerrar-ahora">Generar cierres ahora</button></div>
     <p class="ayuda">Se arman solos cada 48 h. El comercio tiene 24 h para transferir; si no, queda bloqueado. Por cobrar: <b>${gs(porCobrar)}</b></p>
     <div class="scroll"><table>
-      <tr><th>N°</th><th>Comercio</th><th>Pedidos</th><th class="num">Envíos</th><th class="num">Servicio</th><th class="num">Total</th><th>Vence</th><th>Estado</th><th></th></tr>
+      <tr><th>N°</th><th>Comercio</th><th>Pedidos</th><th class="num">Servicio</th><th class="num">Comisión drivers</th><th class="num">Descuentos</th><th class="num">Total</th><th>Vence</th><th>Estado</th><th></th></tr>
       ${data.map(c => `<tr><td>${c.numero}</td><td>${esc(c.comercios?.nombre)}</td><td>#${c.desde_pedido} a #${c.hasta_pedido} (${c.cantidad})</td>
-        <td class="num">${gs(c.total_envios)}</td><td class="num">${gs(c.total_comision)}</td><td class="num"><b>${gs(c.total)}</b></td>
+        <td class="num">${gs(c.total_comision)}</td><td class="num">${gs(c.total_comision_driver)}</td><td class="num">${c.total_descuentos > 0 ? `− ${gs(c.total_descuentos)}` : c.total_envios > 0 ? `+ envíos ${gs(c.total_envios)}` : '—'}</td><td class="num"><b>${gs(c.total)}</b></td>
         <td>${fecha(c.vence_en)}</td><td><span class="pastilla ${c.estado === 'pagado' ? 'entregado' : c.estado === 'vencido' ? 'cancelado' : 'esperando_ubicacion'}">${c.estado}</span></td>
         <td>${c.estado !== 'pagado' ? `<button class="boton verde chico" data-pagado="${c.id}">Marcar pagado</button>` : fecha(c.pagado_en)}</td></tr>`).join('')
-        || '<tr><td colspan="9" class="vacio">Todavía no hay cierres.</td></tr>'}
+        || '<tr><td colspan="10" class="vacio">Todavía no hay cierres.</td></tr>'}
     </table></div></section>`;
 
   $('vista').onclick = async ev => {
@@ -373,65 +406,157 @@ async function cierres() {
   };
 }
 
-// ---------------------------------------------------------------- PAGOS A DRIVERS
-async function pagos() {
+// ---------------------------------------------------------------- PROBLEMAS
+const MOTIVOS = {
+  ausente: 'El cliente no aparece o se arrepintió', ubicacion: 'La ubicación está mal marcada',
+  local: 'El cliente lo rechaza: el local se equivocó', driver: 'El driver dañó o no entregó la comida', accidente: 'Accidente o robo',
+};
+const VERSIONES = { no_fue: 'el driver no fue', salio_bien: 'el pedido salió bien del local', otro: 'pasó otra cosa' };
+const CARGO = { cliente: 'Cliente', local: 'Local', driver: 'Driver', red_delivery: 'Red Delivery' };
+const movimiento = x => x.al_driver > 0 ? `Local paga ${gs(x.al_driver)} al driver` : x.al_driver < 0 ? `Driver paga ${gs(-x.al_driver)} al local` : 'El driver se queda lo del viaje';
+
+// Fijar o corregir qué pasó en un pedido ya retirado
+function formResolver(pedido, numero, despues) {
+  abrirModal(`
+    <h2>Resolver el pedido #${esc(numero)}</h2>
+    <p class="ayuda">Elegí qué pasó y la app calcula quién le paga a quién. Si ya había una decisión, la reemplaza y los dos tienen que confirmar de nuevo.</p>
+    ${Object.entries(MOTIVOS).map(([k, t], i) => `<label class="check"><input type="radio" name="mot" value="${k}" ${i ? '' : 'checked'}><span>${t}</span></label>`).join('')}
+    <label for="r-nota">Nota <span class="ayuda">(queda registrada)</span></label><textarea id="r-nota" rows="2" maxlength="300"></textarea>
+    <div id="r-error" class="error"></div>
+    <p class="fila"><button class="boton sec" id="r-volver">Volver</button><button class="boton" id="r-guardar">Resolver</button></p>`);
+  $('r-volver').onclick = cerrarModal;
+  $('r-guardar').onclick = async () => {
+    $('r-guardar').disabled = true;
+    const { error: e } = await sb.rpc('admin_fijar_problema', { p_pedido: pedido, p_motivo: document.querySelector('input[name="mot"]:checked').value, p_nota: $('r-nota').value });
+    if (e) { $('r-error').textContent = mensajeError(e); $('r-guardar').disabled = false; return; }
+    cerrarModal(); contadores(); despues();
+  };
+}
+
+async function verRecorrido(x) {
+  const { data, error: e } = await sb.from('recorridos').select('lat, lng, registrado_en').eq('pedido_id', x.pedido_id).order('registrado_en').limit(1000);
+  if (e) return error(e);
+  const p = x.pedidos;
+  abrirModal(`<h2>Recorrido del pedido #${p.numero}</h2><div id="m-rec" class="mapa" style="height:360px"></div>
+    <p class="ayuda">${data.length ? `Línea: GPS del driver, de ${fecha(data[0].registrado_en)} a ${fecha(data[data.length - 1].registrado_en)}. Punto rojo: último lugar. Marcador: el cliente.` : 'No hay puntos de GPS guardados para este pedido.'}</p>
+    <p><button class="boton sec ancho" id="m-cerrar">Cerrar</button></p>`);
+  $('m-cerrar').onclick = cerrarModal;
+  const m = L.map('m-rec').setView(p.cliente_lat != null ? [p.cliente_lat, p.cliente_lng] : ASUNCION, 14);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+  if (p.cliente_lat != null) L.marker([p.cliente_lat, p.cliente_lng]).addTo(m);
+  if (data.length) {
+    const linea = data.map(r => [r.lat, r.lng]);
+    L.polyline(linea, { color: '#E8590C' }).addTo(m);
+    L.circleMarker(linea[linea.length - 1], { radius: 7, color: '#B42318', fillOpacity: 1 }).addTo(m);
+    m.fitBounds([...linea, [p.cliente_lat, p.cliente_lng]], { padding: [30, 30], maxZoom: 16 });
+  }
+  setTimeout(() => m.invalidateSize(), 50);
+}
+
+async function problemas() {
   $('vista').innerHTML = '<div class="vacio">Cargando…</div>';
-  const { data, error: e } = await sb.from('pagos_driver').select('*, drivers(nombre, banco, cuenta_numero, cuenta_titular)').order('numero', { ascending: false }).limit(200);
+  const { data, error: e } = await sb.from('problemas')
+    .select('*, comercios(nombre), drivers(nombre), pedidos(numero, forma_pago, monto_pedido, cliente_lat, cliente_lng)')
+    .order('creado_en', { ascending: false }).limit(200);
   if (e) { $('vista').innerHTML = `<div class="error">${esc(mensajeError(e))}</div>`; return; }
-  const porPagar = data.filter(p => p.estado === 'pendiente').reduce((s, p) => s + Number(p.total), 0);
-  $('vista').innerHTML = `<section class="tarjeta">
-    <div class="fila" style="align-items:center"><h2 style="margin:0">Pagos a drivers</h2><span class="espacio"></span>
-      <button class="boton sec chico" style="flex:0 0 auto" id="pagar-ahora">Generar pagos ahora</button></div>
-    <p class="ayuda">Se arman solos cada 3 días. Por transferir: <b>${gs(porPagar)}</b></p>
-    <div class="scroll"><table>
-      <tr><th>N°</th><th>Driver</th><th>Cuenta</th><th>Envíos</th><th class="num">Envíos Gs.</th><th class="num">Comisión</th><th class="num">A transferir</th><th>Estado</th><th></th></tr>
-      ${data.map(p => `<tr><td>${p.numero}</td><td>${esc(p.drivers?.nombre)}</td>
-        <td>${esc([p.drivers?.banco, p.drivers?.cuenta_numero, p.drivers?.cuenta_titular].filter(Boolean).join(' · ') || '— falta cargar —')}</td>
-        <td>${p.cantidad}</td><td class="num">${gs(p.total_envios)}</td><td class="num">−${gs(p.total_comision)}</td><td class="num"><b>${gs(p.total)}</b></td>
-        <td><span class="pastilla ${p.estado === 'pagado' ? 'entregado' : 'esperando_ubicacion'}">${p.estado}</span></td>
-        <td>${p.estado === 'pendiente' ? `<button class="boton verde chico" data-pagar="${p.id}">Marcar transferido</button>` : `${fecha(p.pagado_en)} ${esc(p.comprobante || '')}`}</td></tr>`).join('')
-        || '<tr><td colspan="9" class="vacio">Todavía no hay pagos.</td></tr>'}
+  const { data: aj } = await sb.from('ajustes').select('tope_cobertura').single();
+  const quien = x => `${esc(x.comercios?.nombre)} · driver ${esc(x.drivers?.nombre)} · ${x.pedidos.forma_pago === 'efectivo' ? 'efectivo' : 'transferencia'} · ${fecha(x.creado_en)}`;
+  const relatos = x => `${x.relato ? `<p>${x.origen === 'comercio' ? 'Local' : 'Driver'}: "${esc(x.relato)}"</p>` : ''}${x.version ? `<p>Local dice que ${VERSIONES[x.version_motivo]}: "${esc(x.version)}"</p>` : ''}`;
+  const fotos = x => `<button class="boton sec chico" data-rec="${x.id}">Ver recorrido</button>${x.foto ? `<button class="boton sec chico" data-ver="${esc(x.foto)}">Ver foto</button>` : ''}`;
+  const pruebas = x => {
+    const p = x.prueba || {};
+    return [p.llego != null && (p.llego ? `GPS: llegó al cliente${p.minutos ? ` y esperó ${p.minutos} min` : ''}` : 'GPS: no figura en el lugar del cliente'),
+      p.llamadas > 0 && `Llamó ${p.llamadas} veces`, p.paquete && 'Confirmó que recibió el paquete cerrado', p.minutos_viaje != null && `${p.minutos_viaje} min desde el retiro`]
+      .filter(Boolean).map(t => `<div class="dato">· ${t}</div>`).join('');
+  };
+  const revision = data.filter(x => x.estado === 'en_revision');
+  const reclamos = data.filter(x => x.reclamo && x.estado !== 'en_revision');
+  const resto = data.filter(x => !revision.includes(x) && !reclamos.includes(x));
+  const confirma = x => x.estado === 'anulado' ? '<span class="pastilla">Sin efecto</span>' : x.estado === 'cerrado' ? '<span class="pastilla entregado">Cerrado</span>'
+    : x.estado === 'esperando_version' ? '<span class="pastilla esperando_ubicacion">Espera al driver</span>'
+      : `<span class="pastilla esperando_ubicacion">Falta ${[x.driver_ok ? '' : 'driver', x.local_ok ? '' : 'local'].filter(Boolean).join(' y ')}</span>`;
+
+  $('vista').innerHTML = `
+    <section class="tarjeta" ${revision.length ? 'style="border:2px solid var(--naranja)"' : ''}><h2>Esperan tu aprobación</h2>
+      ${revision.map(x => `<div class="pedido" style="grid-template-columns:1fr"><div><b>#${x.pedidos.numero} · Accidente o robo</b><div class="dato">${quien(x)}</div>
+        ${relatos(x)}${pruebas(x)}
+        <div class="dato">${x.denuncia ? `✓ Denuncia subida el ${fecha(x.denuncia_en)}` : `… Falta la denuncia: tiene hasta el ${fecha(x.vence_denuncia)}`}</div>
+        <p class="ayuda">Si aprobás, Red Delivery cubre ${gs(x.cobertura)} de comida (máximo por caso: ${gs(aj?.tope_cobertura)}) y se descuenta del próximo cierre del local. Si rechazás, la comida la cubre el driver.</p>
+        <div class="acciones" style="justify-content:flex-start">${fotos(x)}
+          ${x.denuncia ? `<button class="boton sec chico" data-ver="${esc(x.denuncia)}">Ver denuncia</button><button class="boton verde chico" data-aprobar="${x.id}">Aprobar ${gs(x.cobertura)}</button>` : ''}
+          <button class="boton chico" style="background:var(--rojo)" data-rechazar="${x.id}">Rechazar</button></div></div></div>`).join('') || '<div class="vacio">Ningún accidente o robo pendiente.</div>'}
+    </section>
+    <section class="tarjeta"><h2>Reclamos</h2><p class="ayuda">La app ya decidió, pero alguien no está de acuerdo. Vale la decisión de la app hasta que la cambies.</p>
+      ${reclamos.map(x => `<div class="pedido" style="grid-template-columns:1fr"><div><b>#${x.pedidos.numero} · ${MOTIVOS[x.motivo]}</b><div class="dato">${quien(x)}</div>
+        ${relatos(x)}${pruebas(x)}
+        ${x.estado === 'por_confirmar' ? `<div class="dato"><b>${movimiento(x)}</b></div>` : ''}
+        ${x.driver_ok === false ? '<div class="dato error">El driver dice que no recibió la plata.</div>' : ''}${x.local_ok === false ? '<div class="dato error">El local dice que no recibió lo que corresponde.</div>' : ''}
+        ${x.nota_admin ? `<div class="dato">${esc(x.nota_admin)}</div>` : ''}
+        <div class="acciones" style="justify-content:flex-start">${fotos(x)}
+          ${x.estado === 'por_confirmar' ? `<button class="boton chico" data-cambiar="${x.pedido_id}" data-num="${x.pedidos.numero}">Cambiar la decisión</button>
+            <button class="boton sec chico" data-cerrar="${x.id}">Cerrar el caso</button>` : ''}
+          <button class="boton sec chico" data-visto="${x.id}">Está bien así</button></div></div></div>`).join('') || '<div class="vacio">Sin reclamos.</div>'}
+    </section>
+    <section class="tarjeta"><h2>Resueltos por la app</h2><div class="scroll"><table>
+      <tr><th>#</th><th>Qué pasó</th><th>Local</th><th>Driver</th><th>Se hizo cargo</th><th>Movimiento</th><th>Estado</th><th></th></tr>
+      ${resto.map(x => `<tr><td>${x.pedidos.numero}</td><td>${MOTIVOS[x.motivo]}${x.aprobado === false ? ' (no aprobado)' : ''}<div class="ayuda">${x.pedidos.forma_pago === 'efectivo' ? 'efectivo' : 'transferencia'} · ${fecha(x.creado_en)}</div></td>
+        <td>${esc(x.comercios?.nombre)}</td><td>${esc(x.drivers?.nombre)}</td><td>${CARGO[x.responsable] || '—'}</td><td>${['anulado', 'esperando_version'].includes(x.estado) ? '—' : movimiento(x)}</td>
+        <td>${confirma(x)}</td><td>${x.estado === 'por_confirmar' ? `<button class="boton sec chico" data-cambiar="${x.pedido_id}" data-num="${x.pedidos.numero}">Cambiar</button>` : ''}
+        ${x.motivo === 'ausente' && x.pedidos.forma_pago === 'efectivo' && x.estado === 'cerrado' && !x.sin_restriccion ? `<button class="boton sec chico" data-perdonar="${x.id}" title="El cliente puede volver a pagar en efectivo">Permitir efectivo</button>` : ''}</td></tr>`).join('')
+        || '<tr><td colspan="8" class="vacio">Todavía no hubo problemas.</td></tr>'}
     </table></div></section>`;
 
   $('vista').onclick = async ev => {
     const b = ev.target.closest('button'); if (!b) return;
-    if (b.id === 'pagar-ahora') {
-      if (!confirm('¿Armar ahora el pago de todos los drivers con envíos sin pagar?')) return;
-      const { data: n, error: e2 } = await sb.rpc('generar_pagos_driver', { p_forzar: true, p_driver: null });
+    const d = b.dataset;
+    const llamar = async (f, datos) => { const { error: e2 } = await sb.rpc(f, datos); if (e2) return error(e2); contadores(); problemas(); };
+    if (d.rec) return verRecorrido(data.find(x => x.id === d.rec));
+    if (d.ver) {
+      const { data: u, error: e2 } = await sb.storage.from('documentos').createSignedUrl(d.ver, 120);
       if (e2) return error(e2);
-      alert(`Pagos creados: ${n}`); contadores(); pagos();
+      window.open(u.signedUrl, '_blank', 'noopener');
     }
-    if (b.dataset.pagar) {
-      const comp = prompt('N° de comprobante de la transferencia (opcional)', '');
-      if (comp === null) return;
-      const { error: e2 } = await sb.rpc('marcar_pago_driver', { p_pago: b.dataset.pagar, p_comprobante: comp });
-      if (e2) return error(e2);
-      contadores(); pagos();
+    if (d.cambiar) return formResolver(d.cambiar, d.num, problemas);
+    if (d.aprobar && confirm('¿Aprobar? La comida se descuenta del próximo cierre del local.')) return llamar('admin_resolver_accidente', { p_problema: d.aprobar, p_aprobar: true, p_nota: null });
+    if (d.rechazar) {
+      const nota = prompt('¿Por qué se rechaza? La comida la cubre el driver.', '');
+      if (nota !== null) return llamar('admin_resolver_accidente', { p_problema: d.rechazar, p_aprobar: false, p_nota: nota });
     }
+    if (d.cerrar) {
+      const nota = prompt('Cerrar el caso: los dos ya arreglaron la plata.\nNota (queda registrada):', '');
+      if (nota !== null) return llamar('admin_cerrar_problema', { p_problema: d.cerrar, p_nota: nota });
+    }
+    if (d.visto) return llamar('admin_reclamo_visto', { p_problema: d.visto });
+    if (d.perdonar && confirm('¿Permitir que este cliente vuelva a pagar en efectivo?')) return llamar('admin_quitar_restriccion', { p_problema: d.perdonar });
   };
 }
-
 // ---------------------------------------------------------------- AJUSTES
 const CAMPOS = [
   ['tarifa_por_km', 'Envío por km (Gs.)'], ['envio_minimo', 'Envío mínimo (Gs.)'],
   ['comision_driver', 'Comisión al driver por envío (Gs.)'], ['comision_comercio', 'Servicio al comercio por pedido (Gs.)'],
   ['tope_efectivo', 'Tope de efectivo por pedido (Gs.)'], ['segundos_oferta', 'Segundos para aceptar una oferta'],
-  ['radio_oferta_km', 'Radio de búsqueda de drivers (km)'], ['horas_cierre', 'Horas entre cierres'],
-  ['horas_para_rendir', 'Horas para rendir un cierre'], ['dias_pago_driver', 'Días entre pagos a drivers'],
+  ['hora_desde', 'Atendemos desde', 'time'], ['hora_hasta', 'Atendemos hasta', 'time'],
+  ['minutos_espera_local', 'Minutos de espera en el local'], ['minutos_espera_cliente', 'Minutos de espera al cliente'],
+  ['minutos_version', 'Minutos para contar su versión'], ['compensacion_viaje', 'Compensación por viaje fallido en efectivo (Gs.)'],
+  ['tope_cobertura', 'Máximo que cubrimos por caso (Gs.)'], ['horas_denuncia', 'Horas para subir la denuncia'],
+  ['minutos_bloqueo_local', 'Minutos del local para confirmar un problema'], ['minutos_reclamo_entrega', 'Minutos desde el retiro para avisar "no entrega"'],
+  ['radio_1_km', 'Buscar driver primero a (km)', 'km'], ['radio_2_km', 'Después hasta (km)', 'km'], ['radio_oferta_km', 'Y al final hasta (km)', 'km'],
+  ['segundos_ampliar', 'Segundos de búsqueda en cada distancia'],
+  ['horas_cierre', 'Horas entre cierres'], ['horas_para_rendir', 'Horas para pagar un cierre'],
 ];
-
 async function ajustes() {
   const { data: a, error: e } = await sb.from('ajustes').select('*').single();
   if (e) { $('vista').innerHTML = `<div class="error">${esc(mensajeError(e))}</div>`; return; }
-  $('vista').innerHTML = `<section class="tarjeta angosto" style="max-width:520px">
+  $('vista').innerHTML = `<section class="tarjeta" style="max-width:820px">
     <h2>Reglas del piloto</h2>
     <p class="ayuda">Los cambios valen para los pedidos nuevos. Avisá a comercios y drivers antes de cambiar precios.</p>
-    ${CAMPOS.map(([k, t]) => `<label for="a-${k}">${t}</label><input id="a-${k}" type="number" min="0" value="${a[k]}">`).join('')}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 1rem;align-items:end">
+      ${CAMPOS.map(([k, t, tipo]) => `<div><label for="a-${k}">${t}</label><input id="a-${k}" ${tipo === 'time' ? `type="time" value="${String(a[k]).slice(0, 5)}"` : `type="number" min="0" ${tipo === 'km' ? 'step="0.5"' : ''} value="${a[k]}"`}></div>`).join('')}</div>
     <div id="a-error" class="error"></div>
     <p><button class="boton ancho" id="a-guardar">Guardar cambios</button></p></section>`;
   $('a-guardar').onclick = async () => {
-    const cambios = Object.fromEntries(CAMPOS.map(([k]) => [k, Number($(`a-${k}`).value)]));
-    if (Object.values(cambios).some(v => !Number.isFinite(v) || v < 0)) { $('a-error').textContent = 'Revisá los números.'; return; }
+    const cambios = Object.fromEntries(CAMPOS.map(([k, , tipo]) => [k, tipo === 'time' ? $(`a-${k}`).value : Number($(`a-${k}`).value)]));
+    if (Object.values(cambios).some(v => typeof v === 'string' ? !v : !Number.isFinite(v) || v < 0)) { $('a-error').textContent = 'Revisá los números.'; return; }
     if (!confirm('¿Guardar las reglas nuevas?')) return;
     const { error: e2 } = await sb.from('ajustes').update({ ...cambios, actualizado_en: new Date().toISOString() }).eq('id', 1);
     if (e2) { $('a-error').textContent = mensajeError(e2); return; }

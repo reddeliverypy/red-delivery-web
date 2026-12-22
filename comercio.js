@@ -12,6 +12,10 @@ let pedidos = [];
 let vista = 'curso';
 let segui = {};          // seguimiento del driver por pedido (nombre, moto, ubicación)
 let previos = null;      // estado anterior de cada pedido, para avisar los cambios
+let problemas = {};      // problema abierto de cada pedido
+let previosProb = null;  // para avisar cuando aparece o cambia un problema
+let local = { abierto: true, frenado: false, salidas: {} };   // horario y bloqueos (los decide la base)
+let desfase = 0;         // diferencia entre el reloj del servidor y el de esta compu
 
 // ---------------------------------------------------------------- inicio
 async function iniciar() {
@@ -39,8 +43,51 @@ async function iniciar() {
   $('comercio').classList.toggle('oculto', comercios.length < 2);
   elegirComercio();
 
-  $('ayuda-pago').textContent = `Efectivo: el driver le paga el total al local al retirar. Tope por pedido: ${gs(ajustes?.tope_efectivo)}.`;
+  pintarPago();
   setInterval(cargarPedidos, 10000);
+  setInterval(pintarRelojes, 1000);
+}
+
+// ---------------------------------------------------------------- plata del retiro
+const ef = p => p.forma_pago === 'efectivo';
+const adelanto = p => p.monto_pedido + p.comision_driver;   // efectivo: lo que el driver le paga al local
+const ganaDriver = p => p.envio - p.comision_driver;        // transferencia: lo que el local le paga al driver
+const cajaPlata = (recibe, titulo, monto, detalle) =>
+  `<div class="plata ${recibe ? 'recibe' : ''}">${titulo}<b class="m">${gs(monto)}</b>${detalle}</div>`;
+
+// Antes de crear el pedido, el local ya sabe cuánto paga o cobra
+function pintarPago() {
+  const enEfectivo = document.querySelector('input[name="pago"]:checked').value === 'efectivo';
+  const monto = Number($('monto').value.replace(/\D/g, ''));
+  const com = ajustes?.comision_driver ?? 0;
+  $('ayuda-pago').innerHTML = enEfectivo
+    ? (monto
+      ? cajaPlata(true, 'Al retirar, el driver te paga', monto + com, `${gs(monto)} de la comida + ${gs(com)} de su comisión.`)
+      : `<p class="ayuda">Al retirar, el driver te paga la comida + ${gs(com)} de su comisión.</p>`)
+      + `<p class="ayuda">Tope por pedido en efectivo: ${gs(ajustes?.tope_efectivo)}.</p>`
+    : cajaPlata(false, `Al retirar, le pagás al driver el envío menos ${gs(com)}. Con el envío mínimo son`, (ajustes?.envio_minimo ?? 0) - com,
+      'El monto exacto aparece cuando el cliente manda su ubicación.');
+  $('caja-transf').classList.toggle('oculto', enEfectivo);
+  $('transf-ok').required = !enEfectivo;
+  $('telefono').required = enEfectivo;
+  $('tel-opcional').textContent = enEfectivo ? '(obligatorio en efectivo)' : '(opcional)';
+}
+document.querySelectorAll('input[name="pago"]').forEach(r => r.addEventListener('change', pintarPago));
+$('form').addEventListener('reset', () => setTimeout(pintarPago));
+
+// Relojes: cuentan con la hora del servidor
+const mmss = seg => { const s = Math.max(0, Math.floor(seg)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+function pintarRelojes() {
+  const ahora = Date.now() + desfase;
+  document.querySelectorAll('[data-desde]').forEach(e => { e.textContent = mmss((ahora - new Date(e.dataset.desde)) / 1000); });
+  document.querySelectorAll('[data-hasta]').forEach(e => { e.textContent = mmss((new Date(e.dataset.hasta) - ahora) / 1000); });
+}
+
+function pintarLocal() {
+  $('horario').textContent = local.horario || '';
+  const motivo = !local.abierto ? local.horario : local.frenado ? 'Tenés un problema sin confirmar. Confirmalo en "En curso" para volver a pedir drivers.' : '';
+  $('crear').disabled = !!motivo;
+  $('no-crear').textContent = motivo;
 }
 
 function elegirComercio() {
@@ -72,6 +119,7 @@ $('salir').addEventListener('click', async () => {
 $('monto').addEventListener('input', () => {
   const n = $('monto').value.replace(/\D/g, '');
   $('monto').value = n ? Number(n).toLocaleString('es-PY') : '';
+  pintarPago();
 });
 
 $('form').addEventListener('submit', async ev => {
@@ -92,7 +140,7 @@ $('form').addEventListener('submit', async ev => {
     p_forma_pago: pago,
     p_notas: $('notas').value,
   });
-  $('crear').disabled = false;
+  pintarLocal();
   if (error) { $('error').textContent = mensajeError(error); return; }
   const nombre = $('cliente').value.trim();
   $('form').reset();
@@ -105,14 +153,21 @@ async function cargarPedidos() {
   if (!actual) return;
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const { data, error } = await sb.from('pedidos')
-    .select('id, numero, cliente_nombre, cliente_telefono, monto_pedido, forma_pago, notas, estado, envio, distancia_km, codigo_link, cliente_referencia, creado_en, entregado_en, cancelado_en, motivo_cancelacion')
+    .select('id, numero, cliente_nombre, cliente_telefono, monto_pedido, forma_pago, notas, estado, envio, distancia_km, comision_driver, codigo_link, cliente_referencia, creado_en, en_local_en, retirado_en, pago_local_en, entregado_en, cancelado_en, motivo_cancelacion')
     .eq('comercio_id', actual.id)
     .or(`estado.not.in.(${FINALES.join(',')}),creado_en.gte.${hoy.toISOString()}`)
     .order('numero', { ascending: false })
     .limit(200);
   if (error) { $('lista').innerHTML = `<div class="error">${esc(mensajeError(error))}</div>`; return; }
   pedidos = data;
-  const conDriver = pedidos.some(p => ['driver_asignado', 'en_local', 'en_camino'].includes(p.estado));
+  const [{ data: est }, { data: pr }] = await Promise.all([
+    sb.rpc('mi_estado_comercio', { p_comercio: actual.id }),
+    sb.from('problemas').select('*').eq('comercio_id', actual.id).in('estado', ['esperando_version', 'por_confirmar', 'en_revision']),
+  ]);
+  if (est) { local = est; desfase = new Date(est.ahora) - Date.now(); }
+  if (pr) problemas = Object.fromEntries(pr.map(x => [x.pedido_id, x]));
+  pintarLocal();
+  const conDriver = pedidos.some(p => ['driver_asignado', 'en_local', 'en_camino', 'problema'].includes(p.estado));
   segui = {};
   if (conDriver) {
     const { data: s } = await sb.rpc('seguimiento_comercio', { p_comercio: actual.id });
@@ -145,8 +200,126 @@ function bloqueDriver(p) {
       <div class="fila" style="margin-top:.35rem">
         ${s.driver_lat != null ? `<button class="boton sec chico" data-mapa="${p.id}">Ver en el mapa</button>` : ''}
         ${s.driver_telefono ? `<a class="boton sec chico" href="tel:${esc(s.driver_telefono)}">Llamar al driver</a>` : ''}
+        ${problemas[p.id] ? '' : `<button class="boton sec chico" data-problema="${p.id}">⚠️ Tengo un problema</button>`}
       </div>
     </div>`;
+}
+
+// Plata del retiro y espera del driver
+function bloqueRetiro(p) {
+  if (!['driver_asignado', 'en_local', 'en_camino'].includes(p.estado) || problemas[p.id]) return '';
+  if (p.pago_local_en) return `<div class="ok">✓ Confirmaste que ${ef(p) ? `recibiste ${gs(adelanto(p))}` : `pagaste ${gs(ganaDriver(p))}`}.</div>`;
+  const monto = ef(p) ? adelanto(p) : ganaDriver(p);
+  const caja = cajaPlata(ef(p), ef(p) ? 'Al retirar, el driver te paga' : 'Al retirar, pagale al driver', monto,
+    ef(p) ? `${gs(p.monto_pedido)} de la comida + ${gs(p.comision_driver)} de su comisión.` : `${gs(p.envio)} del envío − ${gs(p.comision_driver)} de su comisión.`);
+  if (p.estado === 'driver_asignado') return caja;
+  return `
+    ${p.estado === 'en_local' ? `<div class="reloj"><span>Te espera hace</span><b data-desde="${p.en_local_en}"></b></div>
+      <div class="ayuda">A los ${ajustes.minutos_espera_local} minutos puede irse, y buscamos otro driver.</div>` : ''}
+    ${caja}
+    <button class="boton verde ancho" data-retiro="${p.id}">${ef(p) ? 'Recibí' : 'Pagué'} ${gs(monto)}</button>`;
+}
+
+// ---------------------------------------------------------------- problemas
+const MOTIVOS = {
+  ausente:   'el cliente no aparece o se arrepintió',
+  ubicacion: 'la ubicación está mal marcada',
+  local:     'el cliente lo rechaza porque el local se equivocó',
+  driver:    'se dañó la comida',
+  accidente: 'tuvo un accidente o un robo',
+};
+
+function bloqueProblema(p) {
+  const x = problemas[p.id];
+  if (!x) return '';
+  const m = x.al_driver, abs = Math.abs(m);
+  if (x.estado === 'esperando_version') {
+    return `<div class="problema-caja"><b>Avisaste que el driver no entrega</b>
+      <p>Le preguntamos qué pasó. Si no contesta en <b data-hasta="${x.vence_version}"></b>, la app decide que lo cubre él.</p></div>`;
+  }
+  const titulo = x.origen === 'driver' ? `El driver informó: ${MOTIVOS[x.motivo]}`
+    : x.origen === 'comercio' ? 'El driver no contestó: el pedido queda a su cargo' : 'Red Delivery resolvió este pedido';
+  const relato = x.origen === 'driver' && x.relato ? `<p>"${esc(x.relato)}"</p>` : '';
+  const foto = x.foto ? `<p><button class="boton sec chico" data-foto="${esc(x.foto)}">Ver foto</button></p>` : '';
+  if (x.estado === 'en_revision') {
+    return `<div class="problema-caja"><h3>${titulo}</h3>${relato}${foto}
+      ${cajaPlata(true, 'Red Delivery lo está revisando. Si se aprueba, descontamos de tu cierre', x.cobertura, `y vos ${m > 0 ? 'le devolvés al driver' : 'recibís del driver'} ${gs(abs)}.`)}</div>`;
+  }
+
+  const gana = ganaDriver(p);
+  let caja, boton;
+  if (x.motivo === 'accidente' && x.aprobado) {
+    caja = cajaPlata(m < 0, m > 0 ? 'Aprobado. Devolvele al driver' : 'Aprobado. El driver te devuelve', abs, `Los ${gs(x.cobertura)} de la comida se descuentan de tu próximo cierre.`);
+  } else if (x.responsable === 'driver') {
+    caja = m > 0 ? cajaPlata(false, 'Pagale al driver', m, 'Es su comisión. La comida ya te la había pagado al retirar.')
+      : cajaPlata(true, 'El driver te paga', abs, `${gs(gana)} que le diste + ${gs(p.monto_pedido)} de la comida.`);
+  } else {
+    caja = m > 0 ? cajaPlata(false, 'Pagale al driver', m, `${gs(adelanto(p))} que te adelantó + ${gs(m - adelanto(p))} por el viaje. Él te devuelve la comida.`)
+      : cajaPlata(true, 'No tenés que pagarle nada más al driver', 0, `Se queda los ${gs(gana)} del viaje y te devuelve la comida.`);
+  }
+  boton = m > 0 ? `Pagué ${gs(m)}` : m < 0 ? `Recibí ${gs(abs)}` : 'Recibí la comida';
+  const noLlego = x.local_ok == null && (m < 0 || x.devuelve_comida);
+  const versionAbierta = x.origen === 'driver' && !x.version_en && new Date(x.vence_version) > Date.now() + desfase;
+  return `<div class="problema-caja"><h3>${titulo}</h3>${relato}${foto}${caja}
+    ${x.motivo === 'ausente' && ef(p) && !x.sin_restriccion ? '<p class="ayuda">Desde ahora, este cliente solo puede pagar por transferencia.</p>' : ''}
+    ${x.driver_ok === false ? '<p class="error">El driver dice que no recibió la plata.</p>' : x.driver_ok ? '<p class="ok">✓ El driver ya confirmó.</p>' : ''}
+    ${x.local_ok ? '<p class="ok">✓ Ya confirmaste. Falta el driver.</p>' : `
+      ${x.local_ok === false ? '<p class="ayuda">Avisaste que falta algo. Red Delivery lo está mirando. Cuando se arregle, confirmalo acá.</p>' : ''}
+      <div class="fila">
+        <button class="boton verde" data-confirmo="${x.id}">${boton}</button>
+        ${noLlego ? `<button class="boton sec" data-nollego="${x.id}">${m < 0 ? 'No lo recibí' : 'No me devolvió la comida'}</button>` : ''}
+        ${versionAbierta ? `<button class="boton sec" data-version="${x.id}">Contar mi versión (<span data-hasta="${x.vence_version}"></span>)</button>` : ''}
+      </div>`}
+    ${x.version ? `<p class="ayuda">Tu versión: "${esc(x.version)}"</p>` : ''}</div>`;
+}
+
+// Lo que el local puede avisar depende de si el driver ya retiró
+function abrirProblema(p) {
+  const enCamino = p.estado === 'en_camino';
+  const opciones = enCamino ? { no_entrega: 'El driver no entrega y no contesta' }
+    : { otro_driver: 'Quiero otro driver', cancelar: 'Hay que cancelar el pedido' };
+  abrirModal(`
+    <h2>¿Qué pasó con el pedido #${p.numero}?</h2>
+    ${Object.entries(opciones).map(([k, t], i) => `<label class="check"><input type="radio" name="prob" value="${k}" ${i ? '' : 'checked'}><span>${t}</span></label>`).join('')}
+    <label for="relato">Contanos lo sucedido</label><textarea id="relato" rows="3" maxlength="300"></textarea>
+    <p class="ayuda">${enCamino ? `Le preguntamos al driver y tiene ${ajustes.minutos_version} minutos para contestar. Primero probá llamarlo.` : 'Todavía no se movió plata: no se cobra nada.'}</p>
+    <div id="error-prob" class="error"></div>
+    <p class="fila"><button class="boton sec" id="volver">Volver</button><button class="boton" id="enviar-prob">Enviar</button></p>`);
+  $('volver').onclick = cerrarModal;
+  $('enviar-prob').onclick = async () => {
+    $('enviar-prob').disabled = true;
+    const { error } = await sb.rpc('reportar_problema_local', { p_pedido: p.id, p_motivo: document.querySelector('input[name="prob"]:checked').value, p_relato: $('relato').value });
+    if (error) { $('error-prob').textContent = mensajeError(error); $('enviar-prob').disabled = false; return; }
+    cerrarModal();
+    cargarPedidos();
+  };
+}
+
+function abrirVersion(id) {
+  const opciones = { no_fue: 'El driver no fue a la casa del cliente', salio_bien: 'El pedido salió bien de mi local', otro: 'Pasó otra cosa' };
+  abrirModal(`
+    <h2>Tu versión</h2>
+    ${Object.entries(opciones).map(([k, t], i) => `<label class="check"><input type="radio" name="ver" value="${k}" ${i ? '' : 'checked'}><span>${t}</span></label>`).join('')}
+    <label for="relato">Contanos lo sucedido</label><textarea id="relato" rows="3" maxlength="500"></textarea>
+    <div id="error-prob" class="error"></div>
+    <p class="fila"><button class="boton sec" id="volver">Volver</button><button class="boton" id="enviar-prob">Enviar</button></p>`);
+  $('volver').onclick = cerrarModal;
+  $('enviar-prob').onclick = async () => {
+    $('enviar-prob').disabled = true;
+    const { data, error } = await sb.rpc('contar_version', { p_problema: id, p_motivo: document.querySelector('input[name="ver"]:checked').value, p_texto: $('relato').value });
+    if (error) { $('error-prob').textContent = mensajeError(error); $('enviar-prob').disabled = false; return; }
+    cerrarModal();
+    toast(data.mensaje);
+    cargarPedidos();
+  };
+}
+
+// Llama a la base y muestra el error si lo hay
+async function accion(boton, funcion, datos) {
+  boton.disabled = true;
+  const { error } = await sb.rpc(funcion, datos);
+  if (error) { toast('⚠️ ' + mensajeError(error)); boton.disabled = false; }
+  cargarPedidos();
 }
 
 function verMapa(p) {
@@ -210,7 +383,8 @@ function avisarCambios() {
     for (const p of pedidos) {
       const antes = previos[p.id];
       if (!antes || antes === p.estado || !AVISOS[p.estado]) continue;
-      const [icono, texto, tipo] = AVISOS[p.estado];
+      const [icono, texto, tipo] = ['driver_asignado', 'en_local'].includes(antes) && p.estado === 'buscando_driver'
+        ? ['⚠️', 'El driver dejó el pedido. Ya estamos buscando otro.', 'alerta'] : AVISOS[p.estado];
       const s = segui[p.id];
       const quien = p.estado === 'driver_asignado' && s ? `${s.driver_nombre} aceptó y va a tu local.` : texto;
       const msj = `${icono} Pedido #${p.numero} (${p.cliente_nombre}): ${quien}`;
@@ -222,6 +396,17 @@ function avisarCambios() {
     }
   }
   previos = ahora;
+
+  const probAhora = Object.fromEntries(Object.values(problemas).map(x => [x.id, `${x.estado} ${x.al_driver} ${x.driver_ok}`]));
+  if (previosProb) {
+    for (const x of Object.values(problemas)) {
+      if (previosProb[x.id] === probAhora[x.id] || (x.estado === 'esperando_version')) continue;
+      const p = pedidos.find(y => y.id === x.pedido_id);
+      sonar('alerta');
+      toast(`⚠️ Pedido #${p?.numero ?? ''}: hay novedades de un problema. Mirá "En curso".`);
+    }
+  }
+  previosProb = probAhora;
 }
 
 function pintarBotonSonido() {
@@ -262,7 +447,11 @@ function pintar() {
         ${p.cliente_referencia ? `<div class="dato">Referencia: ${esc(p.cliente_referencia)}</div>` : ''}
         ${p.motivo_cancelacion ? `<div class="dato">Motivo: ${esc(p.motivo_cancelacion)}</div>` : ''}
         <div class="dato">Creado ${new Date(p.creado_en).toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' })}</div>
+        ${p.estado === 'buscando_driver' && ['demora_local', 'driver_cancela', 'local_pide_otro', 'admin'].includes(local.salidas?.[p.id]) ? `<p>${{
+          demora_local: `<b>El driver esperó ${ajustes.minutos_espera_local} minutos y se fue.</b> `, driver_cancela: '<b>El driver no pudo seguir.</b> ' }[local.salidas[p.id]] || ''}Ya estamos buscando otro automáticamente. Tené el pedido listo.</p>` : ''}
         ${bloqueDriver(p)}
+        ${bloqueRetiro(p)}
+        ${bloqueProblema(p)}
       </div>
       <div class="acciones">
         ${!FINALES.includes(p.estado) ? `<button class="boton sec chico" data-link="${p.id}">Link del cliente</button>` : ''}
@@ -270,41 +459,42 @@ function pintar() {
         ${CANCELABLES.includes(p.estado) ? `<button class="boton sec chico" data-cancelar="${p.id}">Cancelar</button>` : ''}
       </div>
     </div>`).join('');
+  pintarRelojes();
 }
 
-// Cierres cada 48 h: cuánto rinde el comercio (envío + servicio de cada pedido entregado)
+// Cierres cada 48 h: servicio del local + comisión del driver (que el local ya cobró o descontó al retirar)
 const cierresAbiertos = new Set();   // cierres con el detalle desplegado
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
-// Tabla con el detalle pedido por pedido: envío + servicio de Red Delivery
+// Tabla con el detalle pedido por pedido
 function tablaDetalle(pedidos) {
-  const tEnvio = pedidos.reduce((s, p) => s + p.envio, 0);
   const tServ = pedidos.reduce((s, p) => s + p.comision_comercio, 0);
+  const tCom = pedidos.reduce((s, p) => s + p.comision_driver, 0);
   return `<div style="overflow-x:auto"><table class="detalle-cierre">
-    <tr><th>Pedido</th><th>Entregado</th><th class="num">Km</th>
-      <th class="num">Envío</th><th class="num">Servicio</th><th class="num">Total</th></tr>
+    <tr><th>Pedido</th><th>Entregado</th><th class="num">Tu servicio</th><th class="num">Comisión del driver</th><th class="num">Total</th></tr>
     ${pedidos.map(p => `<tr>
       <td>#${p.numero} · ${esc(p.cliente_nombre)}</td>
       <td>${new Date(p.entregado_en).toLocaleString('es-PY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
-      <td class="num">${String(p.distancia_km).replace('.', ',')}</td>
-      <td class="num">${gs(p.envio)}</td><td class="num">${gs(p.comision_comercio)}</td>
-      <td class="num"><b>${gs(p.envio + p.comision_comercio)}</b></td></tr>`).join('')}
-    <tr class="total"><td colspan="3"><b>Total</b></td>
-      <td class="num"><b>${gs(tEnvio)}</b></td><td class="num"><b>${gs(tServ)}</b></td>
-      <td class="num"><b>${gs(tEnvio + tServ)}</b></td></tr>
+      <td class="num">${gs(p.comision_comercio)}</td><td class="num">${gs(p.comision_driver)}</td>
+      <td class="num"><b>${gs(p.comision_comercio + p.comision_driver)}</b></td></tr>`).join('')}
+    <tr class="total"><td colspan="2"><b>Total</b></td>
+      <td class="num"><b>${gs(tServ)}</b></td><td class="num"><b>${gs(tCom)}</b></td>
+      <td class="num"><b>${gs(tServ + tCom)}</b></td></tr>
   </table></div>`;
 }
 
 async function pintarCierres() {
-  const campos = 'numero, cliente_nombre, entregado_en, distancia_km, envio, comision_comercio, cierre_id';
-  const [ci, sc] = await Promise.all([
-    sb.from('cierres').select('*').eq('comercio_id', actual.id).order('numero', { ascending: false }).limit(50),
+  const campos = 'numero, cliente_nombre, entregado_en, comision_comercio, comision_driver, cierre_id';
+  const [ci, sc, de] = await Promise.all([
+    sb.from('cierres').select('*, cierre_descuentos(monto, descuentos(concepto))').eq('comercio_id', actual.id).order('numero', { ascending: false }).limit(50),
     sb.from('pedidos').select(campos).eq('comercio_id', actual.id).eq('estado', 'entregado').is('cierre_id', null).order('numero'),
+    sb.from('descuentos').select('concepto, monto, usado').eq('comercio_id', actual.id),
   ]);
   if (vista !== 'cierres') return;
   if (ci.error) { $('lista').innerHTML = `<div class="error">${esc(mensajeError(ci.error))}</div>`; return; }
   const data = ci.data;
   const sinCerrar = sc.data || [];
+  const aFavor = (de.data || []).reduce((s, d) => s + d.monto - d.usado, 0);
 
   // Detalle de los cierres desplegados
   const detalles = {};
@@ -315,27 +505,28 @@ async function pintarCierres() {
   }
   if (vista !== 'cierres') return;
 
-  const sEnvio = sinCerrar.reduce((s, p) => s + p.envio, 0);
   const sServ = sinCerrar.reduce((s, p) => s + p.comision_comercio, 0);
+  const sCom = sinCerrar.reduce((s, p) => s + p.comision_driver, 0);
   const etiqueta = { pendiente: 'Pendiente de transferir', pagado: 'Pagado', vencido: 'Vencido' };
   const clase = { pendiente: 'esperando_ubicacion', pagado: 'entregado', vencido: 'cancelado' };
   $('lista').innerHTML = `
-    <p class="ayuda">Cada 48 h se arma un cierre con tus pedidos entregados. Por cada pedido rendís el <b>envío</b> (lo que pagó tu cliente por la entrega)
-      + <b>${gs(ajustes?.comision_comercio)} de servicio</b> de Red Delivery. Tenés ${ajustes?.horas_para_rendir} h para transferir; si no, no se pueden pedir drivers hasta ponerse al día.</p>
+    <p class="ayuda">Cada ${ajustes?.horas_cierre} h te pasamos un cierre con tus pedidos entregados. Tenés ${ajustes?.horas_para_rendir} h para transferir; si no, no se pueden pedir drivers hasta ponerse al día.</p>
     <div class="tarjeta" style="background:var(--fondo);margin-bottom:.75rem">
       <b>Acumulado para el próximo cierre</b> · ${plural(sinCerrar.length, 'pedido', 'pedidos')}
       <div class="resumen-cierre">
-        <div><span class="ayuda">Envíos</span><b>${gs(sEnvio)}</b></div>
-        <div><span class="ayuda">Servicio Red Delivery</span><b>${gs(sServ)}</b></div>
-        <div><span class="ayuda">Total a rendir</span><b style="color:var(--naranja-osc)">${gs(sEnvio + sServ)}</b></div>
+        <div><span class="ayuda">Tu servicio</span><b>${gs(sServ)}</b></div>
+        <div><span class="ayuda">Comisión del driver, ya la tenés</span><b>${gs(sCom)}</b></div>
+        ${aFavor ? `<div><span class="ayuda">Comida que cubrimos</span><b style="color:var(--verde)">− ${gs(aFavor)}</b></div>` : ''}
+        <div><span class="ayuda">Total a transferir</span><b style="color:var(--naranja-osc)">${gs(Math.max(0, sServ + sCom - aFavor))}</b></div>
       </div>
       ${sinCerrar.length ? tablaDetalle(sinCerrar) : ''}
     </div>
     ${data.length ? data.map(c => `
       <div class="pedido">
         <div><b>Cierre N° ${c.numero}</b> <span class="pastilla ${clase[c.estado]}">${etiqueta[c.estado]}</span>
-          <div class="dato">Pedidos #${c.desde_pedido} a #${c.hasta_pedido} · ${plural(c.cantidad, 'envío', 'envíos')}</div>
-          <div class="dato">Envíos ${gs(c.total_envios)} + servicio Red Delivery ${gs(c.total_comision)}</div>
+          <div class="dato">Pedidos #${c.desde_pedido} a #${c.hasta_pedido} · ${plural(c.cantidad, 'entregado', 'entregados')}</div>
+          <div class="dato">${c.total_envios > 0 ? `Envíos ${gs(c.total_envios)} + ` : ''}Tu servicio ${gs(c.total_comision)}${c.total_comision_driver > 0 ? ` + comisión del driver ${gs(c.total_comision_driver)}` : ''}</div>
+          ${(c.cierre_descuentos || []).map(d => `<div class="dato ok">${esc(d.descuentos?.concepto)}: − ${gs(d.monto)}</div>`).join('')}
           <div class="dato">${c.estado === 'pagado' ? `Pagado el ${new Date(c.pagado_en).toLocaleDateString('es-PY')}` : `Transferir hasta: ${new Date(c.vence_en).toLocaleString('es-PY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`}</div>
         </div>
         <div class="acciones" style="flex-direction:column;align-items:flex-end">
@@ -345,7 +536,6 @@ async function pintarCierres() {
         ${cierresAbiertos.has(c.id) ? `<div style="grid-column:1/-1">${tablaDetalle(detalles[c.id] || [])}</div>` : ''}
       </div>`).join('') : '<div class="vacio">Todavía no tenés cierres.</div>'}`;
 }
-
 document.querySelectorAll('[data-vista]').forEach(b => b.addEventListener('click', () => {
   vista = b.dataset.vista;
   document.querySelectorAll('[data-vista]').forEach(x => x.classList.toggle('activa', x === b));
@@ -360,6 +550,16 @@ $('lista').addEventListener('click', ev => {
     pintarCierres();
     return;
   }
+  const d = b.dataset;
+  if (d.retiro) { accion(b, 'confirmar_retiro', { p_pedido: d.retiro }); return; }
+  if (d.confirmo) { accion(b, 'confirmar_problema', { p_problema: d.confirmo, p_ok: true }); return; }
+  if (d.nollego) {
+    if (confirm('¿Avisar que no lo recibiste? Red Delivery lo va a revisar.')) accion(b, 'confirmar_problema', { p_problema: d.nollego, p_ok: false });
+    return;
+  }
+  if (d.version) { abrirVersion(d.version); return; }
+  if (d.foto) { verFoto(d.foto); return; }
+  if (d.problema) { abrirProblema(pedidos.find(x => x.id === d.problema)); return; }
   const p = pedidos.find(x => x.id === (b.dataset.link || b.dataset.ubic || b.dataset.cancelar || b.dataset.mapa));
   if (!p) return;
   if (b.dataset.mapa) verMapa(p);
@@ -367,6 +567,13 @@ $('lista').addEventListener('click', ev => {
   if (b.dataset.ubic) cargarUbicacion(p);
   if (b.dataset.cancelar) cancelar(p);
 });
+
+async function verFoto(archivo) {
+  const { data, error } = await sb.storage.from('documentos').createSignedUrl(archivo, 120);
+  if (error) { toast('⚠️ No se pudo abrir la foto.'); return; }
+  abrirModal(`<img src="${esc(data.signedUrl)}" alt="Foto del problema" style="max-width:100%;border-radius:10px"><p><button class="boton sec ancho" id="cerrar">Cerrar</button></p>`);
+  $('cerrar').onclick = cerrarModal;
+}
 
 // ---------------------------------------------------------------- modales
 function abrirModal(html) {
