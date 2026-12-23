@@ -214,4 +214,5 @@ body.publica {
 .pago { display: grid; gap: .5rem; margin: .7rem 0; }
 .pago button { text-align: left; padding: .75rem; border: 1px solid var(--borde); border-radius: 10px; background: var(--blanco); font: inherit; color: var(--texto); cursor: pointer; }
 .pago button:hover { border-color: var(--naranja); background: #FDEBDD; }
+.pago button.elegida { border-color: var(--naranja); background: #FDEBDD; box-shadow: inset 0 0 0 1px var(--naranja); }
 .pago button:disabled { opacity: .55; cursor: default; }

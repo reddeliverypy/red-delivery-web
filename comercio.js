@@ -231,7 +231,7 @@ function bloqueDriver(p) {
 // Plata del retiro y espera del driver
 function bloqueRetiro(p) {
   if (!['driver_asignado', 'en_local', 'en_camino'].includes(p.estado) || problemas[p.id]) return '';
-  if (p.pago_local_en) return `<div class="ok">✓ Confirmaste que ${ef(p) ? `recibiste ${gs(adelanto(p))}` : `pagaste ${gs(ganaDriver(p))}`}.</div>`;
+  if (p.pago_local_en) return `<div class="ok">✓ ${ef(p) ? `Te pagó ${gs(adelanto(p))}` : `Le pagaste ${gs(ganaDriver(p))}`} y le entregaste el pedido.</div>${p.estado === 'en_local' ? '<div class="ayuda">Ahora el driver marca en su app que lo retiró.</div>' : ''}`;
   const monto = ef(p) ? adelanto(p) : ganaDriver(p);
   const caja = cajaPlata(ef(p), ef(p) ? 'Al retirar, el driver te paga' : 'Al retirar, pagale al driver', monto,
     ef(p) ? `${gs(p.monto_pedido)} de la comida + ${gs(p.comision_driver)} de su comisión.` : `${gs(p.envio)} del envío − ${gs(p.comision_driver)} de su comisión.`);
@@ -240,7 +240,7 @@ function bloqueRetiro(p) {
     ${p.estado === 'en_local' ? `<div class="reloj"><span>Te espera hace</span><b data-desde="${p.en_local_en}"></b></div>
       <div class="ayuda">A los ${ajustes.minutos_espera_local} minutos puede irse, y buscamos otro driver.</div>` : ''}
     ${caja}
-    <button class="boton verde ancho" data-retiro="${p.id}">${ef(p) ? 'Recibí' : 'Pagué'} ${gs(monto)}</button>`;
+    <button class="boton verde ancho" data-retiro="${p.id}">${ef(p) ? 'Me pagó' : 'Le pagué'} ${gs(monto)} y le entregué el pedido</button>`;
 }
 
 // ---------------------------------------------------------------- problemas

@@ -43,9 +43,11 @@
       if ($('clave').value !== $('clave2').value) { $('error').textContent = 'Las dos contraseñas no coinciden.'; return; }
       $('enviar').disabled = true;
       const mail = $('mail').value.trim().toLowerCase();
-      const { error } = await sb.auth.signUp({ email: mail, password: $('clave').value, options: { emailRedirectTo: BASE_WEB + 'index.html', data: { rol: 'comercio' } } });
+      const { data, error } = await sb.auth.signUp({ email: mail, password: $('clave').value, options: { emailRedirectTo: BASE_WEB + 'index.html', data: { rol: 'comercio' } } });
       $('enviar').disabled = false;
       if (error) { $('error').textContent = mensajeError(error); return; }
+      // Si el correo ya existe, Supabase no da error ni manda el mail: solo contesta sin identidades
+      if (data.user?.identities?.length === 0) { $('error').innerHTML = 'Ese correo ya tiene una cuenta en Red Delivery. <a href="index.html">Entrá con tu contraseña</a> o usá otro correo.'; return; }
       await sb.auth.signOut();
       $('mail-enviado').textContent = mail;
       $('formulario').classList.add('oculto');

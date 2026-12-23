@@ -24,7 +24,7 @@
         <input id="nombre" maxlength="80" required>
         <label for="direccion">Dirección</label>
         <input id="direccion" maxlength="150" required placeholder="Calle, número y ciudad">
-        <label for="telefono">Teléfono del local</label>
+        <label for="telefono">WhatsApp del local <span class="ayuda">(acá te escriben tus clientes)</span></label>
         <input id="telefono" maxlength="30" inputmode="tel" required>
         <label>¿Dónde está tu local? <span class="ayuda">(tocá en el mapa; ahí retiran los drivers)</span></label>
         <button type="button" class="boton sec chico" id="gps">📍 Usar mi ubicación actual</button>
@@ -82,7 +82,7 @@
       const { lat, lng } = pin.getLatLng();
       $('enviar').disabled = true;
       const mail = $('mail').value.trim().toLowerCase();
-      const { error } = await sb.auth.signUp({
+      const { data, error } = await sb.auth.signUp({
         email: mail,
         password: $('clave').value,
         options: {
@@ -95,6 +95,8 @@
       });
       $('enviar').disabled = false;
       if (error) { $('error').textContent = mensajeError(error); return; }
+      // Si el correo ya existe, Supabase no da error ni manda el mail: solo contesta sin identidades
+      if (data.user?.identities?.length === 0) { $('error').innerHTML = 'Ese correo ya tiene una cuenta en Red Delivery. <a href="index.html">Entrá con tu contraseña</a> o usá otro correo.'; return; }
       await sb.auth.signOut();
       $('mail-enviado').textContent = mail;
       $('formulario').classList.add('oculto');
