@@ -87,8 +87,9 @@ function pintarLocal() {
 }
 
 function elegirComercio() {
-  document.querySelectorAll('[data-vista="cierres"], [data-vista="equipo"]').forEach(b => b.classList.toggle('oculto', !aCargo()));
-  if (['cierres', 'equipo'].includes(vista)) document.querySelector('[data-vista="curso"]').click();
+  document.querySelectorAll('[data-vista="cierres"], [data-vista="reportes"], [data-vista="equipo"]').forEach(b => b.classList.toggle('oculto', !aCargo()));
+  if (['cierres', 'reportes', 'equipo'].includes(vista)) document.querySelector('[data-vista="curso"]').click();
+  cargarProductos();
   const avisos = [];
   if (actual.estado === 'pendiente') avisos.push('<b>Tu local está en revisión.</b> Te avisamos cuando esté activo; mientras tanto no se pueden pedir drivers.');
   if (actual.estado === 'bloqueado') avisos.push(!aCargo() ? '<b>Tu local está en pausa:</b> no se pueden pedir drivers. Avisale al encargado.' : `<b>Tu local está bloqueado:</b> no se pueden pedir drivers. ${esc(actual.motivo_bloqueo || 'Comunicate con Red Delivery.')}`);
@@ -135,7 +136,8 @@ $('form').addEventListener('submit', async ev => {
   });
   pintarLocal();
   if (error) { $('error').textContent = mensajeError(error); return; }
-  const nombre = $('cliente').value.trim();
+  const nombre = $('cliente').value.trim(), detalle = $('detalle').value.trim();
+  if (detalle) sb.rpc('detallar_pedido', { p_pedido: data.id, p_detalle: detalle }).then(r => { if (r.error) toast('⚠️ El pedido se creó, pero no se guardó qué pidió.'); cargarProductos(); cargarPedidos(); });
   $('form').reset();
   mostrarLink({ numero: data.numero, codigo_link: data.codigo_link, cliente_nombre: nombre }, true);
   cargarPedidos();
@@ -146,7 +148,7 @@ async function cargarPedidos() {
   if (!actual) return;
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const { data, error } = await sb.from('pedidos')
-    .select('id, numero, cliente_nombre, cliente_telefono, monto_pedido, forma_pago, notas, estado, envio, driver_pedido_en, distancia_km, comision_driver, codigo_link, cliente_referencia, creado_en, en_local_en, retirado_en, pago_local_en, entregado_en, cancelado_en, motivo_cancelacion')
+    .select('id, numero, cliente_nombre, cliente_telefono, monto_pedido, forma_pago, notas, detalle, estado, envio, driver_pedido_en, distancia_km, comision_driver, codigo_link, cliente_referencia, creado_en, en_local_en, retirado_en, pago_local_en, entregado_en, cancelado_en, motivo_cancelacion')
     .eq('comercio_id', actual.id)
     .or(`estado.not.in.(${FINALES.join(',')}),creado_en.gte.${hoy.toISOString()}`)
     .order('numero', { ascending: false })
@@ -483,6 +485,7 @@ function pintar() {
   $('n-curso').textContent = curso.length ? `(${curso.length})` : '';
   $('n-hoy').textContent = hoy.length ? `(${hoy.length})` : '';
   if (vista === 'cierres') { pintarCierres(); return; }
+  if (vista === 'reportes') { if (!$('rep')) pintarReportes(); return; }
   if (vista === 'equipo') { if (!$('eq-form')) pintarEquipo(); return; }   // no se repinta solo: se perdería lo que estás escribiendo
   if (vista === 'curso') {
     $('grupos').innerHTML = Object.entries(GRUPOS).map(([k, [t, f]]) => `<button type="button" class="boton sec chico ${k === grupo ? 'activa' : ''}" aria-pressed="${k === grupo}" data-grupo="${k}">${t} (${curso.filter(f).length})</button>`).join('');
@@ -503,6 +506,7 @@ function pintar() {
         ${bloquePaso(p)}
         ${p.cliente_referencia ? `<div class="dato">Referencia: ${esc(p.cliente_referencia)}</div>` : ''}
         ${p.motivo_cancelacion ? `<div class="dato">Motivo: ${esc(p.motivo_cancelacion)}</div>` : ''}
+        ${p.detalle ? `<div class="dato">Pidió: <b>${esc(p.detalle)}</b></div>` : ''}
         <div class="dato">${p.cliente_telefono ? `Tel. ${esc(p.cliente_telefono)} · ` : ''}Creado ${new Date(p.creado_en).toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' })}</div>
         ${p.estado === 'buscando_driver' && ['demora_local', 'driver_cancela', 'local_pide_otro', 'admin'].includes(local.salidas?.[p.id]) ? `<p>${{
           demora_local: `<b>El driver esperó ${ajustes.minutos_espera_local} minutos y se fue.</b> `, driver_cancela: '<b>El driver no pudo seguir.</b> ' }[local.salidas[p.id]] || ''}Ya estamos buscando otro automáticamente. Tené el pedido listo.</p>` : ''}
@@ -599,6 +603,66 @@ async function pintarCierres() {
         ${cierresAbiertos.has(c.id) ? `<div style="grid-column:1/-1">${tablaDetalle(detalles[c.id] || [])}</div>` : ''}
       </div>`).join('') : '<div class="vacio">Todavía no tenés cierres.</div>'}`;
 }
+
+// ---------------------------------------------------------------- qué pidió: botones con lo que más se vende
+async function cargarProductos() {
+  const id = actual.id, { data } = await sb.rpc('productos_local', { p_comercio: id });
+  if (id !== actual.id) return;
+  $('productos').innerHTML = (data || []).map(n => `<button type="button" class="boton sec chico" data-producto="${esc(n)}">+ ${esc(n)}</button>`).join('');
+}
+$('productos').addEventListener('click', ev => {
+  const n = ev.target.closest('[data-producto]')?.dataset.producto;
+  if (!n) return;
+  // Si ya está, suma uno; si no, lo agrega
+  const items = $('detalle').value.split(',').map(x => x.trim()).filter(Boolean);
+  const i = items.findIndex(x => x.replace(/^\d+\s+/, '').toLowerCase() === n.toLowerCase());
+  if (i < 0) items.push('1 ' + n); else items[i] = `${(parseInt(items[i], 10) || 1) + 1} ${n}`;
+  $('detalle').value = items.join(', ').slice(0, 300);
+});
+
+// ---------------------------------------------------------------- reportes (solo el encargado)
+let repDias = 30;
+const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+// Barras horizontales con su número al lado; todas del mismo color porque miden lo mismo
+const barras = filas => {
+  const max = Math.max(1, ...filas.map(f => f.n));
+  return `<div class="barras">${filas.map(f => `<div class="b-fila" title="${esc(f.ayuda || '')}"><span>${esc(f.t)}</span><span class="b-pista"><i style="width:${f.n / max * 100}%"></i></span><b>${f.n}</b></div>`).join('')}</div>`;
+};
+async function pintarReportes() {
+  const id = actual.id, dias = repDias;
+  const { data: r, error } = await sb.rpc('reporte_local', { p_comercio: id, p_dias: dias });
+  if (vista !== 'reportes' || id !== actual.id || dias !== repDias) return;
+  const filtro = `<div class="filtros">${[7, 30, 90].map(d => `<button class="boton sec chico ${d === dias ? 'activa' : ''}" data-dias="${d}">Últimos ${d} días</button>`).join('')}</div>`;
+  if (error) { $('lista').innerHTML = `<div class="error">${esc(mensajeError(error))}</div>`; return; }
+  if (!r.pedidos) { $('lista').innerHTML = `<div id="rep">${filtro}<div class="vacio">Todavía no hay pedidos entregados en estos días.</div></div>`; return; }
+  const cambio = (n, a) => !a ? '' : `<span class="ayuda">${n === a ? 'Igual que' : `${Math.round(Math.abs(n - a) / a * 100)}% ${n > a ? 'más' : 'menos'} que`} los ${dias} días anteriores</span>`;
+  // Horas seguidas, sin huecos, en el orden de la noche
+  const o1 = r.horas[0].orden, o2 = r.horas.at(-1).orden, base = r.horas[0].hora - o1;
+  const horas = Array.from({ length: o2 - o1 + 1 }, (_, i) => { const h = (base + o1 + i + 24) % 24, x = r.horas.find(y => y.hora === h); return { t: `${h} a ${(h + 1) % 24} h`, n: x?.pedidos || 0, ayuda: `Vendiste ${gs(x?.ventas)}` }; });
+  const semana = DIAS.map((t, i) => { const x = r.dias.find(y => y.dia === i + 1); return { t, n: x?.pedidos || 0, ayuda: `Vendiste ${gs(x?.ventas)}` }; });
+  const mejor = l => { const m = Math.max(...l.map(x => x.n)), x = l.filter(y => y.n === m); return x.length === 1 ? x[0].t : ''; };   // con empate no hay un mejor
+  $('lista').innerHTML = `<div id="rep">${filtro}
+    <div class="resumen-cierre">
+      <div><span class="ayuda">Vendiste en comida</span><b>${gs(r.ventas)}</b>${cambio(r.ventas, r.ventas_antes)}</div>
+      <div><span class="ayuda">Pedidos entregados</span><b>${r.pedidos}</b>${cambio(r.pedidos, r.pedidos_antes)}</div>
+      <div><span class="ayuda">Promedio por pedido</span><b>${gs(r.ventas / r.pedidos)}</b></div>
+      <div><span class="ayuda">Clientes</span><b>${r.clientes}</b><span class="ayuda">${r.repiten} ${r.repiten === 1 ? 'pidió' : 'pidieron'} más de una vez</span></div>
+    </div>
+    <h3>Quién te pide más</h3>
+    <div style="overflow-x:auto"><table class="detalle-cierre">
+      <tr><th>Cliente</th><th>Teléfono</th><th class="num">Pedidos</th><th class="num">Compró</th><th class="num">Último</th></tr>
+      ${r.mejores.map(c => `<tr><td>${esc(c.nombre)}</td><td>${esc(c.telefono)}</td><td class="num"><b>${c.pedidos}</b></td><td class="num">${gs(c.total)}</td><td class="num">${c.ultimo}</td></tr>`).join('')}
+    </table></div>
+    <h3>Qué se vende más</h3>
+    ${r.productos.length ? barras(r.productos.map(p => ({ t: p.nombre, n: p.cantidad }))) + (r.con_detalle < r.pedidos ? `<p class="ayuda">Sale de ${r.con_detalle} de tus ${r.pedidos} pedidos: los que tienen cargado "¿Qué pidió?".</p>` : '')
+      : '<p class="ayuda">Completá "¿Qué pidió?" al crear cada pedido y acá vas a ver lo que más se vende.</p>'}
+    <h3>A qué hora te piden más</h3>
+    <p class="ayuda">${mejor(horas) ? `Tu mejor hora es de <b>${mejor(horas)}</b>. ` : ''}El número es la cantidad de pedidos.</p>${barras(horas)}
+    <h3>Qué día te piden más</h3>
+    ${mejor(semana) ? `<p class="ayuda">Tu mejor día es el <b>${mejor(semana)}</b>.</p>` : ''}${barras(semana)}
+    <p class="ayuda">Pagaron en efectivo ${r.efectivo} y por transferencia ${r.pedidos - r.efectivo}. Pedidos cancelados: ${r.cancelados}.</p></div>`;
+}
+
 // ---------------------------------------------------------------- personal del local (solo el encargado)
 const ROL = { dueno: 'Encargado', cajero: 'Operación' };
 const LINK_EQUIPO = BASE_LINK.replace('p.html?c=', 'equipo.html');
@@ -665,6 +729,7 @@ $('lista').addEventListener('click', ev => {
     return;
   }
   const d = b.dataset;
+  if (d.dias) { repDias = Number(d.dias); pintarReportes(); return; }
   if (d.invitar) { mostrarInvitacion(d.invitar); return; }
   if (d.quitar) { quitarPersonal(d.quitar); return; }
   if (d.efectivo) { accion(b, 'confirmar_pago', { p_pedido: d.efectivo, p_forma: 'efectivo' }, 'preparando'); return; }

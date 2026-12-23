@@ -381,6 +381,9 @@ async function cierres() {
   const [{ data: aj }, correo] = await Promise.all([sb.from('ajustes').select('hora_cierre, hora_pago, horas_cierre, horas_para_rendir').single(), sb.rpc('admin_correo_listo')]);
   const enDias = h => { const d = Math.max(1, Math.round(h / 24)); return d === 1 ? '1 día' : `${d} días`; };
   const hc = String(aj?.hora_cierre).slice(0, 5), hp = String(aj?.hora_pago).slice(0, 5);
+  // El detalle de los que faltan pagar queda listo para el mensaje de WhatsApp
+  const deben = data.filter(c => c.estado !== 'pagado').map(c => c.id);
+  const { data: detalle } = deben.length ? await sb.from('pedidos').select('numero, cliente_nombre, comision_comercio, comision_driver, cierre_id').in('cierre_id', deben).order('numero') : { data: [] };
   const porCobrar = data.filter(c => c.estado !== 'pagado').reduce((s, c) => s + Number(c.total), 0);
   $('vista').innerHTML = `<section class="tarjeta">
     <div class="fila" style="align-items:center"><h2 style="margin:0">Cierres de comercios</h2><span class="espacio"></span>
@@ -407,7 +410,9 @@ async function cierres() {
     if (b.dataset.wa) {
       const c = data.find(x => x.id === b.dataset.wa), tel = telWhatsApp(c.comercios?.telefono);
       if (!tel) return alert('Ese comercio no tiene un celular cargado. Cargalo en Comercios → Editar.');
-      const texto = `Hola! Ya salió el cierre N° ${c.numero} de ${c.comercios.nombre}: ${gs(c.total)}.\n${c.dias ? `Entran todos los pedidos del ${c.dias}.\n` : ''}Tenés tiempo de pagar hasta el ${fecha(c.vence_en).replace(',', ' a las').replace('12:00', '12:00 del mediodía')}. El detalle está en tu panel, en "Mis cierres".`;
+      const suyos = (detalle || []).filter(p => p.cierre_id === c.id);
+      const renglones = suyos.slice(0, 40).map(p => `#${p.numero} ${p.cliente_nombre}: servicio ${gs(p.comision_comercio)} + driver ${gs(p.comision_driver)}`).join('\n') + (suyos.length > 40 ? `\n…y ${suyos.length - 40} más, en tu panel` : '');
+      const texto = `Hola! Ya salió el cierre N° ${c.numero} de ${c.comercios.nombre}: ${gs(c.total)}.\n${c.dias ? `Entran todos los pedidos del ${c.dias}.\n` : ''}Tenés tiempo de pagar hasta el ${fecha(c.vence_en).replace(',', ' a las').replace('12:00', '12:00 del mediodía')}.\n\nDetalle por pedido:\n${renglones}\n\nTu servicio: ${gs(c.total_comision)}\nComisión del driver, que ya te quedó: ${gs(c.total_comision_driver)}${c.total_descuentos > 0 ? `\nComida que cubrimos: - ${gs(c.total_descuentos)}` : ''}\n*Total a transferir: ${gs(c.total)}*\n\nTambién lo ves en tu panel, en "Mis cierres".`;
       window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
     }
     if (b.id === 'correo-config') {

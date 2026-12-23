@@ -39,6 +39,9 @@
           <input id="telefono" maxlength="30" inputmode="tel" placeholder="Siempre obligatorio" required>
           <label for="monto">Monto del pedido (Gs.)</label>
           <input id="monto" inputmode="numeric" placeholder="Ej.: 85.000" required>
+          <label for="detalle">¿Qué pidió? <span class="ayuda">(opcional, para tus reportes)</span></label>
+          <input id="detalle" maxlength="300" autocomplete="off" placeholder="Ej.: 2 lomito árabe, 1 papas">
+          <div id="productos" class="filtros"></div>
           <label for="notas">Notas para el driver <span class="ayuda">(opcional)</span></label>
           <textarea id="notas" rows="2" maxlength="300"></textarea>
           <div id="error" class="error"></div>
@@ -54,6 +57,7 @@
           <button class="boton sec chico activa" data-vista="curso">En curso <span id="n-curso"></span></button>
           <button class="boton sec chico" data-vista="hoy">Terminados hoy <span id="n-hoy"></span></button>
           <button class="boton sec chico oculto" data-vista="cierres">Mis cierres</button>
+          <button class="boton sec chico oculto" data-vista="reportes">Reportes</button>
           <button class="boton sec chico oculto" data-vista="equipo">Personal</button>
         </div>
         <div id="filtros">
