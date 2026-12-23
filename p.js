@@ -1,5 +1,5 @@
 // Link del cliente: enviar su ubicación con un toque y después seguir el pedido.
-import { sb, ASUNCION, BASE_LINK, gs, esc, kmPorCalle, mensajeError, kmAprox, minutosMoto } from './config.js';
+import { sb, ASUNCION, gs, esc, kmPorCalle, mensajeError, kmAprox, minutosMoto } from './config.js';
 
 // Tiempo estimado de llegada para el cliente (aproximado, moto a 25 km/h)
 function etaCliente(p) {
@@ -119,24 +119,20 @@ function mostrarMapa(punto) {
 }
 
 // ---------------------------------------------------------------- WhatsApp del local
-// Solo celulares paraguayos: 0981 123 456 → 595981123456. Con línea baja no se muestra el botón.
-function linkWhatsApp(p) {
+// Solo celulares paraguayos: 0981 123 456 → 595981123456. Con línea baja no se abre WhatsApp.
+function linkWhatsApp(p, forma) {
   const d = String(p.comercio_telefono || '').replace(/\D/g, '').replace(/^595/, '').replace(/^0/, '');
   if (!/^9\d{8}$/.test(d)) return '';
-  const total = gs(p.monto_pedido + p.envio), transf = p.forma_pago !== 'efectivo';
-  const texto = ['cotizado', 'preparando', 'buscando_driver'].includes(p.estado) ? [
+  const texto = [
     `Hola ${p.comercio}, soy ${p.cliente_nombre}. Ya completé mi pedido #${p.numero}.`,
-    `📍 Ubicación: ya la cargué en el link${p.cliente_referencia ? ` (${p.cliente_referencia})` : ''}`,
-    `💵 Total: ${total} (pedido ${gs(p.monto_pedido)} + envío ${gs(p.envio)})`,
-    `💳 Pago: ${transf ? 'por transferencia' : 'en efectivo, al driver'}`,
-    ...(p.estado === 'cotizado' ? ['¿Me pasás los datos para transferir?'] : []),
-    `Link del pedido: ${BASE_LINK}${codigo}`,
-  ].join('\n') : `Hola ${p.comercio}, soy ${p.cliente_nombre}. Te escribo por mi pedido #${p.numero}.`;
+    `📍 Ubicación: ya la cargué${p.cliente_referencia ? ` (${p.cliente_referencia})` : ''}`,
+    `💵 Total: ${gs(p.monto_pedido + p.envio)} (pedido ${gs(p.monto_pedido)} + envío ${gs(p.envio)})`,
+    `💳 Pago: ${forma === 'efectivo' ? 'en efectivo, al driver' : 'por transferencia'}`,
+    ...(forma === 'efectivo' ? [] : ['¿Me pasás los datos para transferir?']),
+  ].join('\n');
   return `https://wa.me/595${d}?text=${encodeURIComponent(texto)}`;
 }
-const botonWhatsApp = p => { const l = linkWhatsApp(p); return l ? `<p style="margin-bottom:0"><a class="boton verde ancho" id="wa" style="text-align:center;text-decoration:none" href="${esc(l)}">Escribirle a ${esc(p.comercio)} por WhatsApp</a></p>` : ''; };
 const recibido = p => `<p class="ok" id="recibido">✓ ${esc(p.comercio)} ya recibió tu ubicación y cómo vas a pagar.</p>`;
-
 // ---------------------------------------------------------------- 2. total y forma de pago
 function pasoPago() {
   const p = pedido, clave = `${p.forma_pago}|${p.acepta_efectivo}|${p.envio}`;
@@ -146,7 +142,7 @@ function pasoPago() {
     <tr><td>Envío (${String(p.distancia_km).replace('.', ',')} km)</td><td>${gs(p.envio)}</td></tr>
     <tr class="total"><td>Total</td><td>${total}</td></tr></table>`;
   app.innerHTML = `<div class="tarjeta" id="total" data-clave="${clave}"><p class="ayuda" style="margin-top:0">${esc(p.comercio)} · Pedido #${p.numero}</p>${p.forma_pago
-    ? `${recibido(p)}<h1>Transferí ${total}</h1>${cuenta}<p>El local te pasa los datos por WhatsApp. Cuando le llegue, empieza a cocinar.</p>${botonWhatsApp(p)}`
+    ? `<h1>¡Listo!</h1>${recibido(p)}<p>Falta tu transferencia de <b>${total}</b>. El local te pasa los datos por WhatsApp y, cuando le llegue, empieza a cocinar.</p><p class="ayuda" style="margin-bottom:0">Volvé a este link cuando quieras: acá vas a ver por dónde viene tu pedido.</p>`
     : `<h1>Esto es lo que pagás</h1>${cuenta}<b>¿Cómo querés pagar?</b>
       <div class="pago">
         <button type="button" data-forma="pagado"><b>Transferencia</b><br><span class="ayuda">Le transferís al local antes de que cocine.</span></button>
@@ -155,7 +151,7 @@ function pasoPago() {
       </div>
       <div id="error" class="error"></div>
       <p><button type="button" class="boton verde ancho" id="enviar-pago" disabled>Elegí cómo pagás</button></p>
-      ${linkWhatsApp(p) ? '<p class="ayuda">Se abre WhatsApp con el detalle ya escrito para el local.</p>' : ''}
+      ${linkWhatsApp(p, null) ? '<p class="ayuda">Se abre WhatsApp con el detalle ya escrito para el local.</p>' : ''}
       <p class="ayuda">El precio del envío ya no cambia, salvo que corrijas tu ubicación.</p>
       <p style="margin-bottom:0"><button type="button" class="boton sec chico" id="corregir">Corregir mi ubicación</button></p>`}</div>`;
   if (p.forma_pago) return;
@@ -172,8 +168,9 @@ function pasoPago() {
     [...botones, enviar].forEach(x => { x.disabled = true; });
     const { error } = await sb.rpc('elegir_pago', { p_codigo: codigo, p_forma: forma });
     if (error) { document.getElementById('error').textContent = mensajeError(error); [...botones, enviar].forEach(x => { x.disabled = false; }); return; }
-    await cargar();                                  // primero queda la confirmación en pantalla
-    document.getElementById('wa')?.click();          // y después se abre el chat con el detalle escrito
+    const chat = linkWhatsApp(p, forma);
+    if (chat) { const a = document.createElement('a'); a.href = chat; document.body.append(a); a.click(); a.remove(); }   // se abre el chat enseguida
+    cargar();                                        // y mientras tanto queda la confirmación en pantalla
   };
 }
 
@@ -213,7 +210,7 @@ function seguimiento() {
       <p style="margin-bottom:0">Tu código de entrega:</p>
       <div class="codigo">${esc(p.codigo_entrega)}</div>
       <p class="ayuda">Dáselo al driver solo cuando tengas tu pedido en la mano.</p>` : ''}
-    ${p.estado === 'entregado' ? '<p class="ok">¡Tu pedido fue entregado! Gracias por elegir Red Delivery.</p>' : botonWhatsApp(p)}`;
+    ${p.estado === 'entregado' ? '<p class="ok">¡Tu pedido fue entregado! Gracias por elegir Red Delivery.</p>' : ''}`;
 
   document.getElementById('t-pago').innerHTML = p.forma_pago === 'efectivo'
     ? `<h2>Pagás en efectivo al driver</h2>
