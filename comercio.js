@@ -1,6 +1,7 @@
 // Web del comercio: crear pedidos, mandar el link al cliente y seguirlos.
 import { sb, BASE_LINK, ASUNCION, gs, ESTADOS, esc, kmPorCalle, leerCoordenadas, mensajeError, kmAprox, textoEta } from './config.js';
 import { confirmar } from './dialogos.js';
+import { crearExcel, descargar } from './excel.js';
 
 const $ = id => document.getElementById(id);
 const FINALES = ['entregado', 'cancelado'];
@@ -633,7 +634,7 @@ async function pintarReportes() {
   const id = actual.id, dias = repDias;
   const { data: r, error } = await sb.rpc('reporte_local', { p_comercio: id, p_dias: dias });
   if (vista !== 'reportes' || id !== actual.id || dias !== repDias) return;
-  const filtro = `<div class="filtros">${[7, 30, 90].map(d => `<button class="boton sec chico ${d === dias ? 'activa' : ''}" data-dias="${d}">Últimos ${d} días</button>`).join('')}</div>`;
+  const filtro = `<div class="filtros">${[7, 30, 90].map(d => `<button class="boton sec chico ${d === dias ? 'activa' : ''}" data-dias="${d}">Últimos ${d} días</button>`).join('')}<button class="boton sec chico" data-clientes="1">⬇ Descargar mis clientes (Excel)</button></div>`;
   if (error) { $('lista').innerHTML = `<div class="error">${esc(mensajeError(error))}</div>`; return; }
   if (!r.pedidos) { $('lista').innerHTML = `<div id="rep">${filtro}<div class="vacio">Todavía no hay pedidos entregados en estos días.</div></div>`; return; }
   const cambio = (n, a) => !a ? '' : `<span class="ayuda">${n === a ? 'Igual que' : `${Math.round(Math.abs(n - a) / a * 100)}% ${n > a ? 'más' : 'menos'} que`} los ${dias} días anteriores</span>`;
@@ -662,6 +663,24 @@ async function pintarReportes() {
     <h3>Qué día te piden más</h3>
     ${mejor(semana) ? `<p class="ayuda">Tu mejor día es el <b>${mejor(semana)}</b>.</p>` : ''}${barras(semana)}
     <p class="ayuda">Pagaron en efectivo ${r.efectivo} y por transferencia ${r.pedidos - r.efectivo}. Pedidos cancelados: ${r.cancelados}.</p></div>`;
+}
+
+// Lista completa de clientes en Excel: todos sus pedidos entregados, sin límite de días
+async function descargarClientes(boton) {
+  const { id, nombre } = actual;
+  boton.disabled = true;
+  const { data, error } = await sb.rpc('clientes_local', { p_comercio: id });
+  boton.disabled = false;
+  if (error) { toast('⚠️ ' + mensajeError(error)); return; }
+  if (!data.length) { toast('Todavía no tenés clientes con pedidos entregados.'); return; }
+  const columnas = [
+    { titulo: 'Cliente', ancho: 28 }, { titulo: 'Teléfono', ancho: 18 }, { titulo: 'Pedidos', ancho: 10, tipo: 'numero' },
+    { titulo: 'Compró en total (Gs.)', ancho: 22, tipo: 'numero' }, { titulo: 'Promedio por pedido (Gs.)', ancho: 25, tipo: 'numero' },
+    { titulo: 'Primer pedido', ancho: 15, tipo: 'fecha' }, { titulo: 'Último pedido', ancho: 15, tipo: 'fecha' }, { titulo: 'Lo que más pide', ancho: 28 }];
+  const hoy = new Date(Date.now() + desfase).toLocaleDateString('en-CA', { timeZone: 'America/Asuncion' });
+  descargar(crearExcel('Clientes', columnas, data.map(c => [c.nombre, c.telefono, c.pedidos, c.total, Math.round(c.total / c.pedidos), c.primero, c.ultimo, c.favorito])),
+    `Clientes ${nombre.replace(/[\\/:*?"<>|]/g, '').trim()} ${hoy}.xlsx`);
+  toast(`✅ Descargaste ${plural(data.length, 'cliente', 'clientes')}.`);
 }
 
 // ---------------------------------------------------------------- personal del local (solo el encargado)
@@ -731,6 +750,7 @@ $('lista').addEventListener('click', async ev => {
   }
   const d = b.dataset;
   if (d.dias) { repDias = Number(d.dias); pintarReportes(); return; }
+  if (d.clientes) { descargarClientes(b); return; }
   if (d.invitar) { mostrarInvitacion(d.invitar); return; }
   if (d.quitar) { quitarPersonal(d.quitar); return; }
   if (d.efectivo) { accion(b, 'confirmar_pago', { p_pedido: d.efectivo, p_forma: 'efectivo' }, 'preparando'); return; }
