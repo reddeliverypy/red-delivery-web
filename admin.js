@@ -2,7 +2,7 @@
 import { sb, ASUNCION, gs, ESTADOS, esc, mensajeError } from './config.js';
 
 const $ = id => document.getElementById(id);
-const fecha = t => t ? new Date(t).toLocaleString('es-PY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+const fecha = t => t ? new Date(t).toLocaleString('es-PY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Asuncion' }) : '—';
 const minutos = t => Math.round((Date.now() - new Date(t)) / 60000);
 const DOCS = { cedula_frente: 'Cédula (frente)', cedula_dorso: 'Cédula (dorso)', licencia: 'Licencia', cedula_verde: 'Cédula verde', mochila: 'Mochila térmica', seguro: 'Póliza de seguro' };
 
@@ -303,7 +303,7 @@ async function comercios() {
     return `Últimos 30 días: espera ${rojo(r.espera_minutos == null ? '—' : `${r.espera_minutos} min`, r.espera_minutos >= 10)} · ${rojo(`drivers que se fueron por demora: ${r.drivers_que_se_fueron ?? 0}`, r.drivers_que_se_fueron > 2)} · problemas del local: ${r.problemas_del_local ?? 0}`;
   };
   const usu = {};
-  (usuarios.data || []).forEach(u => { (usu[u.comercio_id] ||= []).push(`${u.email} (${u.rol_local})`); });
+  (usuarios.data || []).forEach(u => { (usu[u.comercio_id] ||= []).push(`${u.email} (${u.rol_local === 'cajero' ? 'operación' : 'encargado'})`); });
 
   $('vista').innerHTML = `<section class="tarjeta">
     <div class="fila" style="align-items:center"><h2 style="margin:0">Comercios</h2><span class="espacio"></span>
@@ -370,22 +370,29 @@ function formComercio(c) {
   };
 }
 
+// Celular paraguayo en el formato de WhatsApp: 0981 123 456 → 595981123456
+const telWhatsApp = t => { const d = String(t || '').replace(/\D/g, '').replace(/^595/, '').replace(/^0/, ''); return /^9\d{8}$/.test(d) ? '595' + d : null; };
+
 // ---------------------------------------------------------------- CIERRES
 async function cierres() {
   $('vista').innerHTML = '<div class="vacio">Cargando…</div>';
-  const { data, error: e } = await sb.from('cierres').select('*, comercios(nombre)').order('numero', { ascending: false }).limit(200);
+  const { data, error: e } = await sb.from('cierres').select('*, comercios(nombre, telefono)').order('numero', { ascending: false }).limit(200);
   if (e) { $('vista').innerHTML = `<div class="error">${esc(mensajeError(e))}</div>`; return; }
+  const [{ data: aj }, correo] = await Promise.all([sb.from('ajustes').select('hora_cierre, hora_pago, horas_cierre, horas_para_rendir').single(), sb.rpc('admin_correo_listo')]);
+  const enDias = h => { const d = Math.max(1, Math.round(h / 24)); return d === 1 ? '1 día' : `${d} días`; };
+  const hc = String(aj?.hora_cierre).slice(0, 5), hp = String(aj?.hora_pago).slice(0, 5);
   const porCobrar = data.filter(c => c.estado !== 'pagado').reduce((s, c) => s + Number(c.total), 0);
   $('vista').innerHTML = `<section class="tarjeta">
     <div class="fila" style="align-items:center"><h2 style="margin:0">Cierres de comercios</h2><span class="espacio"></span>
       <button class="boton sec chico" style="flex:0 0 auto" id="cerrar-ahora">Generar cierres ahora</button></div>
-    <p class="ayuda">Se arman solos cada 48 h. El comercio tiene 24 h para transferir; si no, queda bloqueado. Por cobrar: <b>${gs(porCobrar)}</b></p>
+    <p class="ayuda">Salen solos a las ${hc}, cada ${enDias(aj?.horas_cierre)}. El comercio paga hasta las ${hp}, ${enDias(aj?.horas_para_rendir)} después; si no, queda bloqueado. Por cobrar: <b>${gs(porCobrar)}</b></p>
+    <p class="ayuda">${correo.data ? '✓ Los avisos por correo al dueño están activados.' : '<b>Los avisos por correo todavía no están activados.</b>'} <button class="boton sec chico" id="correo-config">${correo.data ? 'Cambiar' : 'Activar'}</button> ${correo.data ? '<button class="boton sec chico" id="correo-probar">Mandarme una prueba</button>' : ''}</p>
     <div class="scroll"><table>
       <tr><th>N°</th><th>Comercio</th><th>Pedidos</th><th class="num">Servicio</th><th class="num">Comisión drivers</th><th class="num">Descuentos</th><th class="num">Total</th><th>Vence</th><th>Estado</th><th></th></tr>
-      ${data.map(c => `<tr><td>${c.numero}</td><td>${esc(c.comercios?.nombre)}</td><td>#${c.desde_pedido} a #${c.hasta_pedido} (${c.cantidad})</td>
+      ${data.map(c => `<tr><td>${c.numero}</td><td>${esc(c.comercios?.nombre)}</td><td>#${c.desde_pedido} a #${c.hasta_pedido} (${c.cantidad})${c.dias ? `<div class="ayuda">${esc(c.dias)}</div>` : ''}</td>
         <td class="num">${gs(c.total_comision)}</td><td class="num">${gs(c.total_comision_driver)}</td><td class="num">${c.total_descuentos > 0 ? `− ${gs(c.total_descuentos)}` : c.total_envios > 0 ? `+ envíos ${gs(c.total_envios)}` : '—'}</td><td class="num"><b>${gs(c.total)}</b></td>
         <td>${fecha(c.vence_en)}</td><td><span class="pastilla ${c.estado === 'pagado' ? 'entregado' : c.estado === 'vencido' ? 'cancelado' : 'esperando_ubicacion'}">${c.estado}</span></td>
-        <td>${c.estado !== 'pagado' ? `<button class="boton verde chico" data-pagado="${c.id}">Marcar pagado</button>` : fecha(c.pagado_en)}</td></tr>`).join('')
+        <td>${c.estado !== 'pagado' ? `<button class="boton verde chico" data-pagado="${c.id}">Marcar pagado</button> <button class="boton sec chico" data-wa="${c.id}">Avisar por WhatsApp</button><div class="ayuda">${c.avisado_en ? `Correo enviado: ${fecha(c.avisado_en)}` : 'Sin correo'}</div>` : fecha(c.pagado_en)}</td></tr>`).join('')
         || '<tr><td colspan="10" class="vacio">Todavía no hay cierres.</td></tr>'}
     </table></div></section>`;
 
@@ -396,6 +403,24 @@ async function cierres() {
       const { data: n, error: e2 } = await sb.rpc('generar_cierres', { p_forzar: true, p_comercio: null });
       if (e2) return error(e2);
       alert(`Cierres creados: ${n}`); contadores(); cierres();
+    }
+    if (b.dataset.wa) {
+      const c = data.find(x => x.id === b.dataset.wa), tel = telWhatsApp(c.comercios?.telefono);
+      if (!tel) return alert('Ese comercio no tiene un celular cargado. Cargalo en Comercios → Editar.');
+      const texto = `Hola! Ya salió el cierre N° ${c.numero} de ${c.comercios.nombre}: ${gs(c.total)}.\n${c.dias ? `Entran todos los pedidos del ${c.dias}.\n` : ''}Tenés tiempo de pagar hasta el ${fecha(c.vence_en).replace(',', ' a las').replace('12:00', '12:00 del mediodía')}. El detalle está en tu panel, en "Mis cierres".`;
+      window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+    }
+    if (b.id === 'correo-config') {
+      const url = prompt('Pegá la dirección de la aplicación web de Google (termina en /exec):');
+      if (!url) return;
+      const { error: e2 } = await sb.rpc('admin_guardar_correo', { p_url: url });
+      if (e2) return error(e2);
+      cierres();
+    }
+    if (b.id === 'correo-probar') {
+      const { data: ok, error: e2 } = await sb.rpc('admin_probar_correo');
+      if (e2) return error(e2);
+      alert(ok ? 'Mandado. Fijate en tu correo en un minuto.' : 'No se pudo mandar.');
     }
     if (b.dataset.pagado) {
       if (!confirm('¿Confirmás que recibiste la transferencia de este cierre?')) return;
@@ -542,7 +567,8 @@ const CAMPOS = [
   ['minutos_bloqueo_local', 'Minutos del local para confirmar un problema'], ['minutos_reclamo_entrega', 'Minutos desde el retiro para avisar "no entrega"'],
   ['radio_1_km', 'Buscar driver primero a (km)', 'km'], ['radio_2_km', 'Después hasta (km)', 'km'], ['radio_oferta_km', 'Y al final hasta (km)', 'km'],
   ['segundos_ampliar', 'Segundos de búsqueda en cada distancia'],
-  ['horas_cierre', 'Horas entre cierres'], ['horas_para_rendir', 'Horas para pagar un cierre'],
+  ['horas_cierre', 'Horas entre cierres (de a 24)'], ['hora_cierre', 'Hora en que sale el cierre', 'time'],
+  ['horas_para_rendir', 'Horas para pagar un cierre (de a 24)'], ['hora_pago', 'Se paga hasta las', 'time'],
 ];
 async function ajustes() {
   const { data: a, error: e } = await sb.from('ajustes').select('*').single();

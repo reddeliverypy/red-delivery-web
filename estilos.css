@@ -115,6 +115,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--naranja); b
 
 /* Mis cierres: resumen en 3 columnas y tabla de detalle */
 .resumen-cierre { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .5rem; margin: .6rem 0; text-align: center; }
+.fechas-cierre { list-style: none; margin: .6rem 0; padding: 0; }
+.fechas-cierre li { padding: .35rem 0; border-top: 1px solid var(--borde); }
+.fechas-cierre span { display: block; color: var(--gris); font-size: .85rem; }
 .resumen-cierre > div { background: var(--blanco); border: 1px solid var(--borde); border-radius: 10px; padding: .5rem .3rem; }
 .resumen-cierre b { display: block; font-size: 1.1rem; margin-top: .15rem; }
 .detalle-cierre { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: .4rem; }

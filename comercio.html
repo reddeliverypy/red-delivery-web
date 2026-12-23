@@ -26,6 +26,7 @@
 
   <main class="contenedor">
     <div id="aviso" class="tarjeta oculto"></div>
+    <div id="aviso-cierre" class="tarjeta oculto" style="border:2px solid var(--naranja)"></div>
 
     <div class="fila" style="align-items:flex-start">
       <!-- Nuevo pedido -->
@@ -52,7 +53,8 @@
         <div class="pestanas">
           <button class="boton sec chico activa" data-vista="curso">En curso <span id="n-curso"></span></button>
           <button class="boton sec chico" data-vista="hoy">Terminados hoy <span id="n-hoy"></span></button>
-          <button class="boton sec chico" data-vista="cierres">Mis cierres</button>
+          <button class="boton sec chico oculto" data-vista="cierres">Mis cierres</button>
+          <button class="boton sec chico oculto" data-vista="equipo">Personal</button>
         </div>
         <div id="filtros">
           <div class="ayuda">Arriba, los que esperan algo de vos.</div>

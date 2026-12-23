@@ -20,6 +20,8 @@ let grupo = 'todos', busca = '';
 
 let comercios = [];     // comercios a los que tiene acceso
 let actual = null;      // comercio elegido
+let roles = {};         // en cada comercio: 'dueno' (encargado) o 'cajero' (operación)
+const aCargo = () => roles[actual?.id] !== 'cajero';   // la base es la que manda; esto solo ordena la pantalla
 let ajustes = null;     // reglas del piloto
 let pedidos = [];
 let vista = 'curso';
@@ -36,10 +38,12 @@ async function iniciar() {
   if (!user) { location.href = 'index.html'; return; }
   $('usuario').textContent = user.email;
 
-  const [{ data: ajs }, { data: coms, error }] = await Promise.all([
+  const [{ data: ajs }, { data: coms, error }, { data: vin }] = await Promise.all([
     sb.from('ajustes').select('*').single(),
     sb.from('comercios').select('id, nombre, estado, motivo_bloqueo, lat, lng').order('nombre'),
+    sb.from('comercio_usuarios').select('comercio_id, rol_local').eq('usuario_id', user.id),
   ]);
+  roles = Object.fromEntries((vin || []).map(v => [v.comercio_id, v.rol_local]));
   ajustes = ajs;
   comercios = coms || [];
   if (error || !comercios.length) {
@@ -83,9 +87,11 @@ function pintarLocal() {
 }
 
 function elegirComercio() {
+  document.querySelectorAll('[data-vista="cierres"], [data-vista="equipo"]').forEach(b => b.classList.toggle('oculto', !aCargo()));
+  if (['cierres', 'equipo'].includes(vista)) document.querySelector('[data-vista="curso"]').click();
   const avisos = [];
   if (actual.estado === 'pendiente') avisos.push('<b>Tu local está en revisión.</b> Te avisamos cuando esté activo; mientras tanto no se pueden pedir drivers.');
-  if (actual.estado === 'bloqueado') avisos.push(`<b>Tu local está bloqueado:</b> no se pueden pedir drivers. ${esc(actual.motivo_bloqueo || 'Comunicate con Red Delivery.')}`);
+  if (actual.estado === 'bloqueado') avisos.push(!aCargo() ? '<b>Tu local está en pausa:</b> no se pueden pedir drivers. Avisale al encargado.' : `<b>Tu local está bloqueado:</b> no se pueden pedir drivers. ${esc(actual.motivo_bloqueo || 'Comunicate con Red Delivery.')}`);
   if (actual.lat == null && actual.estado === 'activo') avisos.push('Falta cargar la ubicación del local. Escribile a Red Delivery.');
   avisos.length ? avisar(avisos.join('<br>')) : $('aviso').classList.add('oculto');
   cargarPedidos();
@@ -162,6 +168,32 @@ async function cargarPedidos() {
   }
   avisarCambios();
   pintar();
+  avisarCierre();
+}
+
+// ---------------------------------------------------------------- aviso de cierre
+const FH = new Intl.DateTimeFormat('es', { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Asuncion' });
+const partesFecha = f => Object.fromEntries(FH.formatToParts(new Date(f)).map(x => [x.type, x.value]));
+const cuando = f => { const p = partesFecha(f); return `${p.weekday} ${p.day}/${p.month} a las ${p.hour}:${p.minute}${p.hour + p.minute === '1200' ? ' del mediodía' : ''}`; };
+const enDias = h => { const d = Math.max(1, Math.round(h / 24)); return d === 1 ? '1 día' : `${d} días`; };
+const corta = f => { const p = partesFecha(f); return `${p.day}/${p.month} ${p.hour}:${p.minute}`; };
+async function avisarCierre() {
+  const id = actual.id;
+  if (!aCargo()) { $('aviso-cierre').classList.add('oculto'); return; }
+  const { data } = await sb.from('cierres').select('id, numero, total, vence_en, dias, estado').eq('comercio_id', id).in('estado', ['pendiente', 'vencido']).order('numero');
+  if (!data || id !== actual.id) return;
+  $('aviso-cierre').classList.toggle('oculto', !data.length);
+  $('aviso-cierre').innerHTML = data.map(c => `<p style="margin:.2rem 0"><b>${c.estado === 'vencido' ? 'Cierre vencido' : 'Tenés un cierre para pagar'}: ${gs(c.total)}</b> (N° ${c.numero})
+    ${c.dias ? `<br>Entran todos los pedidos del <b>${esc(c.dias)}</b>.` : ''}
+    <br>${c.estado === 'vencido' ? 'Venció el' : 'Tenés tiempo de pagar hasta el'} <b>${cuando(c.vence_en)}</b>.</p>`).join('') + (data.length ? '<button class="boton sec chico" id="ver-cierres" type="button">Ver el detalle</button>' : '');
+  if (data.length) $('ver-cierres').onclick = () => document.querySelector('[data-vista="cierres"]').click();
+  // Una sola vez por cierre: sonido y cartelito
+  const ultimo = data.at(-1), clave = 'rd-cierre-' + id;
+  if (ultimo && Number(localStorage.getItem(clave) || 0) < ultimo.numero) {
+    localStorage.setItem(clave, ultimo.numero);
+    sonar('suave');
+    toast(`🧾 Salió tu cierre N° ${ultimo.numero}: ${gs(ultimo.total)}`);
+  }
 }
 
 // ---------------------------------------------------------------- seguimiento del driver
@@ -451,6 +483,7 @@ function pintar() {
   $('n-curso').textContent = curso.length ? `(${curso.length})` : '';
   $('n-hoy').textContent = hoy.length ? `(${hoy.length})` : '';
   if (vista === 'cierres') { pintarCierres(); return; }
+  if (vista === 'equipo') { if (!$('eq-form')) pintarEquipo(); return; }   // no se repinta solo: se perdería lo que estás escribiendo
   if (vista === 'curso') {
     $('grupos').innerHTML = Object.entries(GRUPOS).map(([k, [t, f]]) => `<button type="button" class="boton sec chico ${k === grupo ? 'activa' : ''}" aria-pressed="${k === grupo}" data-grupo="${k}">${t} (${curso.filter(f).length})</button>`).join('');
   }
@@ -498,7 +531,7 @@ function tablaDetalle(pedidos) {
     <tr><th>Pedido</th><th>Entregado</th><th class="num">Tu servicio</th><th class="num">Comisión del driver</th><th class="num">Total</th></tr>
     ${pedidos.map(p => `<tr>
       <td>#${p.numero} · ${esc(p.cliente_nombre)}</td>
-      <td>${new Date(p.entregado_en).toLocaleString('es-PY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
+      <td>${corta(p.entregado_en)}</td>
       <td class="num">${gs(p.comision_comercio)}</td><td class="num">${gs(p.comision_driver)}</td>
       <td class="num"><b>${gs(p.comision_comercio + p.comision_driver)}</b></td></tr>`).join('')}
     <tr class="total"><td colspan="2"><b>Total</b></td>
@@ -509,10 +542,11 @@ function tablaDetalle(pedidos) {
 
 async function pintarCierres() {
   const campos = 'numero, cliente_nombre, entregado_en, comision_comercio, comision_driver, cierre_id';
-  const [ci, sc, de] = await Promise.all([
+  const [ci, sc, de, px] = await Promise.all([
     sb.from('cierres').select('*, cierre_descuentos(monto, descuentos(concepto))').eq('comercio_id', actual.id).order('numero', { ascending: false }).limit(50),
     sb.from('pedidos').select(campos).eq('comercio_id', actual.id).eq('estado', 'entregado').is('cierre_id', null).order('numero'),
     sb.from('descuentos').select('concepto, monto, usado').eq('comercio_id', actual.id),
+    sb.rpc('proximo_cierre', { p_comercio: actual.id }),
   ]);
   if (vista !== 'cierres') return;
   if (ci.error) { $('lista').innerHTML = `<div class="error">${esc(mensajeError(ci.error))}</div>`; return; }
@@ -534,9 +568,13 @@ async function pintarCierres() {
   const etiqueta = { pendiente: 'Pendiente de transferir', pagado: 'Pagado', vencido: 'Vencido' };
   const clase = { pendiente: 'esperando_ubicacion', pagado: 'entregado', vencido: 'cancelado' };
   $('lista').innerHTML = `
-    <p class="ayuda">Cada ${ajustes?.horas_cierre} h te pasamos un cierre con tus pedidos entregados. Tenés ${ajustes?.horas_para_rendir} h para transferir; si no, no se pueden pedir drivers hasta ponerse al día.</p>
+    <p class="ayuda">Cada cierre junta todos los pedidos de ${enDias(ajustes.horas_cierre)} y sale a las ${String(ajustes.hora_cierre).slice(0, 5)} del día siguiente. Pagás hasta las ${String(ajustes.hora_pago).slice(0, 5)}, ${enDias(ajustes.horas_para_rendir)} después de que sale; si no, no se pueden pedir drivers hasta ponerse al día.</p>
     <div class="tarjeta" style="background:var(--fondo);margin-bottom:.75rem">
       <b>Acumulado para el próximo cierre</b> · ${plural(sinCerrar.length, 'pedido', 'pedidos')}
+      ${px.data ? `<ul class="fechas-cierre">
+        <li><span>Entran todos los pedidos del</span><b>${esc(px.data.dias)}</b></li>
+        <li><span>El cierre sale el</span><b>${cuando(px.data.hasta)}</b></li>
+        <li><span>Pagás hasta el</span><b>${cuando(px.data.vence)}</b></li></ul>` : ''}
       <div class="resumen-cierre">
         <div><span class="ayuda">Tu servicio</span><b>${gs(sServ)}</b></div>
         <div><span class="ayuda">Comisión del driver, ya la tenés</span><b>${gs(sCom)}</b></div>
@@ -549,9 +587,10 @@ async function pintarCierres() {
       <div class="pedido">
         <div><b>Cierre N° ${c.numero}</b> <span class="pastilla ${clase[c.estado]}">${etiqueta[c.estado]}</span>
           <div class="dato">Pedidos #${c.desde_pedido} a #${c.hasta_pedido} · ${plural(c.cantidad, 'entregado', 'entregados')}</div>
+          ${c.dias ? `<div class="dato">Pedidos del ${esc(c.dias)}</div>` : ''}
           <div class="dato">${c.total_envios > 0 ? `Envíos ${gs(c.total_envios)} + ` : ''}Tu servicio ${gs(c.total_comision)}${c.total_comision_driver > 0 ? ` + comisión del driver ${gs(c.total_comision_driver)}` : ''}</div>
           ${(c.cierre_descuentos || []).map(d => `<div class="dato ok">${esc(d.descuentos?.concepto)}: − ${gs(d.monto)}</div>`).join('')}
-          <div class="dato">${c.estado === 'pagado' ? `Pagado el ${new Date(c.pagado_en).toLocaleDateString('es-PY')}` : `Transferir hasta: ${new Date(c.vence_en).toLocaleString('es-PY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`}</div>
+          <div class="dato">${c.estado === 'pagado' ? `Pagado el ${new Date(c.pagado_en).toLocaleDateString('es-PY')}` : `Pagás hasta el ${cuando(c.vence_en)}`}</div>
         </div>
         <div class="acciones" style="flex-direction:column;align-items:flex-end">
           <b style="font-size:1.15rem">${gs(c.total)}</b>
@@ -560,6 +599,52 @@ async function pintarCierres() {
         ${cierresAbiertos.has(c.id) ? `<div style="grid-column:1/-1">${tablaDetalle(detalles[c.id] || [])}</div>` : ''}
       </div>`).join('') : '<div class="vacio">Todavía no tenés cierres.</div>'}`;
 }
+// ---------------------------------------------------------------- personal del local (solo el encargado)
+const ROL = { dueno: 'Encargado', cajero: 'Operación' };
+const LINK_EQUIPO = BASE_LINK.replace('p.html?c=', 'equipo.html');
+async function pintarEquipo() {
+  const { data, error } = await sb.rpc('equipo_local', { p_comercio: actual.id });
+  if (vista !== 'equipo') return;
+  if (error) { $('lista').innerHTML = `<div class="error">${esc(mensajeError(error))}</div>`; return; }
+  $('lista').innerHTML = `
+    <p class="ayuda"><b>Operación</b> carga pedidos, verifica las transferencias y pide drivers. <b>Encargado</b> hace todo eso y además ve los cierres y maneja el personal.</p>
+    ${data.map(x => `<div class="pedido"><div><b>${esc(x.email)}</b>${x.yo ? ' (vos)' : ''} <span class="pastilla ${x.rol === 'dueno' ? 'entregado' : ''}">${ROL[x.rol]}</span>
+        ${x.pendiente ? '<div class="dato">Falta que cree su contraseña.</div>' : ''}</div>
+      <div class="acciones">${x.pendiente ? `<button class="boton sec chico" data-invitar="${esc(x.email)}">Copiar mensaje</button>` : ''}
+        ${x.yo ? '' : `<button class="boton sec chico" data-quitar="${esc(x.email)}">Quitar</button>`}</div></div>`).join('')}
+    <form id="eq-form" class="tarjeta" style="background:var(--fondo);margin-top:.75rem">
+      <b>Agregar a alguien</b>
+      <label for="eq-mail">Su correo</label><input id="eq-mail" type="email" maxlength="120" required>
+      <label class="check"><input type="radio" name="eq-rol" value="cajero" checked><span>Operación: solo pedidos</span></label>
+      <label class="check"><input type="radio" name="eq-rol" value="dueno"><span>Encargado: también cierres y personal</span></label>
+      <div id="eq-error" class="error"></div>
+      <p style="margin-bottom:0"><button class="boton" id="eq-agregar">Agregar</button></p>
+    </form>`;
+  $('eq-form').onsubmit = async ev => {
+    ev.preventDefault();
+    const mail = $('eq-mail').value.trim().toLowerCase();
+    $('eq-agregar').disabled = true;
+    const { data: yaTenia, error: e } = await sb.rpc('agregar_personal', { p_comercio: actual.id, p_email: mail, p_rol: document.querySelector('input[name="eq-rol"]:checked').value });
+    if (e) { $('eq-error').textContent = mensajeError(e); $('eq-agregar').disabled = false; return; }
+    await pintarEquipo();
+    yaTenia ? toast('✅ Listo: ya puede entrar con su cuenta.') : mostrarInvitacion(mail);
+  };
+}
+function mostrarInvitacion(mail) {
+  const mensaje = `Hola! Te agregué al panel de pedidos de ${actual.nombre} en Red Delivery. Creá tu contraseña acá, con tu correo ${mail}: ${LINK_EQUIPO}`;
+  abrirModal(`<h2>Mandale este mensaje</h2><p>Con ese link crea su propia contraseña. Vos no necesitás saberla.</p>
+    <div class="link-caja">${esc(mensaje)}</div>
+    <p class="fila"><button class="boton" id="copiar-inv">Copiar mensaje</button><button class="boton sec" id="cerrar">Listo</button></p>`);
+  $('copiar-inv').onclick = e => copiar(mensaje, e.target);
+  $('cerrar').onclick = cerrarModal;
+}
+async function quitarPersonal(mail) {
+  if (!confirm(`¿Quitar a ${mail}? Ya no va a poder entrar al panel de ${actual.nombre}.`)) return;
+  const { error } = await sb.rpc('quitar_personal', { p_comercio: actual.id, p_email: mail });
+  if (error) { toast('⚠️ ' + mensajeError(error)); return; }
+  pintarEquipo();
+}
+
 document.querySelectorAll('[data-vista]').forEach(b => b.addEventListener('click', () => {
   vista = b.dataset.vista;
   $('filtros').classList.toggle('oculto', vista !== 'curso');
@@ -580,6 +665,8 @@ $('lista').addEventListener('click', ev => {
     return;
   }
   const d = b.dataset;
+  if (d.invitar) { mostrarInvitacion(d.invitar); return; }
+  if (d.quitar) { quitarPersonal(d.quitar); return; }
   if (d.efectivo) { accion(b, 'confirmar_pago', { p_pedido: d.efectivo, p_forma: 'efectivo' }, 'preparando'); return; }
   if (d.pedir) { accion(b, 'pedir_driver', { p_pedido: d.pedir }, 'buscando_driver'); return; }
   if (d.retiro) { accion(b, 'confirmar_retiro', { p_pedido: d.retiro }); return; }

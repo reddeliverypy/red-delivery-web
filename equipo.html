@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Red Delivery · Sumate a tu local</title>
+  <link rel="stylesheet" href="estilos.css">
+  <link rel="icon" type="image/png" href="img/icono.png">
+  <link rel="apple-touch-icon" href="img/icono.png">
+  <meta name="theme-color" content="#E8590C">
+</head>
+<body class="publica">
+  <div class="barra"><a href="index.html" class="marca" style="text-decoration:none">Red <span>Delivery</span></a></div>
+  <main class="contenedor angosto">
+    <div class="tarjeta" id="formulario">
+      <h1>Sumate a tu local</h1>
+      <p class="ayuda">Tu encargado ya te agregó. Usá <b>el mismo correo</b> que él cargó y creá tu contraseña.</p>
+      <form id="form">
+        <label for="mail">Tu correo</label>
+        <input id="mail" type="email" autocomplete="username" required>
+        <label for="clave">Contraseña <span class="ayuda">(mínimo 8 caracteres)</span></label>
+        <input id="clave" type="password" autocomplete="new-password" minlength="8" required>
+        <label for="clave2">Repetila</label>
+        <input id="clave2" type="password" autocomplete="new-password" minlength="8" required>
+        <div id="error" class="error"></div>
+        <p><button class="boton ancho" id="enviar">Crear mi contraseña</button></p>
+      </form>
+      <p style="text-align:center"><a href="index.html">Ya tengo contraseña</a></p>
+    </div>
+    <div class="tarjeta oculto" id="listo">
+      <h1>¡Listo! Revisá tu correo</h1>
+      <p>Te mandamos un mail a <b id="mail-enviado"></b>. Tocá el link para confirmar tu cuenta y después entrá con tu correo y contraseña.</p>
+      <a class="boton ancho" href="index.html">Ir a entrar</a>
+    </div>
+  </main>
+  <script type="module">
+    import { sb, BASE_WEB, mensajeError } from './config.js';
+    const $ = id => document.getElementById(id);
+    $('form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      $('error').textContent = '';
+      if ($('clave').value !== $('clave2').value) { $('error').textContent = 'Las dos contraseñas no coinciden.'; return; }
+      $('enviar').disabled = true;
+      const mail = $('mail').value.trim().toLowerCase();
+      const { error } = await sb.auth.signUp({ email: mail, password: $('clave').value, options: { emailRedirectTo: BASE_WEB + 'index.html', data: { rol: 'comercio' } } });
+      $('enviar').disabled = false;
+      if (error) { $('error').textContent = mensajeError(error); return; }
+      await sb.auth.signOut();
+      $('mail-enviado').textContent = mail;
+      $('formulario').classList.add('oculto');
+      $('listo').classList.remove('oculto');
+    });
+  </script>
+</body>
+</html>
