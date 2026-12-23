@@ -1,5 +1,6 @@
 // Web del comercio: crear pedidos, mandar el link al cliente y seguirlos.
 import { sb, BASE_LINK, ASUNCION, gs, ESTADOS, esc, kmPorCalle, leerCoordenadas, mensajeError, kmAprox, textoEta } from './config.js';
+import { confirmar } from './dialogos.js';
 
 const $ = id => document.getElementById(id);
 const FINALES = ['entregado', 'cancelado'];
@@ -532,13 +533,13 @@ function tablaDetalle(pedidos) {
   const tServ = pedidos.reduce((s, p) => s + p.comision_comercio, 0);
   const tCom = pedidos.reduce((s, p) => s + p.comision_driver, 0);
   return `<div style="overflow-x:auto"><table class="detalle-cierre">
-    <tr><th>Pedido</th><th>Entregado</th><th class="num">Tu servicio</th><th class="num">Comisión del driver</th><th class="num">Total</th></tr>
+    <tr><th>Pedido</th><th class="no-cel">Entregado</th><th class="num">Tu servicio</th><th class="num">Comisión del driver</th><th class="num">Total</th></tr>
     ${pedidos.map(p => `<tr>
-      <td>#${p.numero} · ${esc(p.cliente_nombre)}</td>
-      <td>${corta(p.entregado_en)}</td>
+      <td>#${p.numero} · ${esc(p.cliente_nombre)}<small class="solo-cel">${corta(p.entregado_en)}</small></td>
+      <td class="no-cel">${corta(p.entregado_en)}</td>
       <td class="num">${gs(p.comision_comercio)}</td><td class="num">${gs(p.comision_driver)}</td>
       <td class="num"><b>${gs(p.comision_comercio + p.comision_driver)}</b></td></tr>`).join('')}
-    <tr class="total"><td colspan="2"><b>Total</b></td>
+    <tr class="total"><td><b>Total</b></td><td class="no-cel"></td>
       <td class="num"><b>${gs(tServ)}</b></td><td class="num"><b>${gs(tCom)}</b></td>
       <td class="num"><b>${gs(tServ + tCom)}</b></td></tr>
   </table></div>`;
@@ -650,8 +651,8 @@ async function pintarReportes() {
     </div>
     <h3>Quién te pide más</h3>
     <div style="overflow-x:auto"><table class="detalle-cierre">
-      <tr><th>Cliente</th><th>Teléfono</th><th class="num">Pedidos</th><th class="num">Compró</th><th class="num">Último</th></tr>
-      ${r.mejores.map(c => `<tr><td>${esc(c.nombre)}</td><td>${esc(c.telefono)}</td><td class="num"><b>${c.pedidos}</b></td><td class="num">${gs(c.total)}</td><td class="num">${c.ultimo}</td></tr>`).join('')}
+      <tr><th>Cliente</th><th class="no-cel">Teléfono</th><th class="num">Pedidos</th><th class="num">Compró</th><th class="num">Último</th></tr>
+      ${r.mejores.map(c => `<tr><td>${esc(c.nombre)}<small class="solo-cel">${esc(c.telefono)}</small></td><td class="no-cel">${esc(c.telefono)}</td><td class="num"><b>${c.pedidos}</b></td><td class="num">${gs(c.total)}</td><td class="num">${c.ultimo}</td></tr>`).join('')}
     </table></div>
     <h3>Qué se vende más</h3>
     ${r.productos.length ? barras(r.productos.map(p => ({ t: p.nombre, n: p.cantidad }))) + (r.con_detalle < r.pedidos ? `<p class="ayuda">Sale de ${r.con_detalle} de tus ${r.pedidos} pedidos: los que tienen cargado "¿Qué pidió?".</p>` : '')
@@ -703,7 +704,7 @@ function mostrarInvitacion(mail) {
   $('cerrar').onclick = cerrarModal;
 }
 async function quitarPersonal(mail) {
-  if (!confirm(`¿Quitar a ${mail}? Ya no va a poder entrar al panel de ${actual.nombre}.`)) return;
+  if (!await confirmar(`¿Quitar a ${mail}? Ya no va a poder entrar al panel de ${actual.nombre}.`)) return;
   const { error } = await sb.rpc('quitar_personal', { p_comercio: actual.id, p_email: mail });
   if (error) { toast('⚠️ ' + mensajeError(error)); return; }
   pintarEquipo();
@@ -720,7 +721,7 @@ $('lista').addEventListener('change', ev => {
   const c = ev.target.closest('[data-llego]');
   if (c) accion(c, 'confirmar_pago', { p_pedido: c.dataset.llego, p_forma: 'pagado' }, 'preparando');
 });
-$('lista').addEventListener('click', ev => {
+$('lista').addEventListener('click', async ev => {
   const b = ev.target.closest('button');
   if (!b) return;
   if (b.dataset.detalle) {
@@ -737,7 +738,7 @@ $('lista').addEventListener('click', ev => {
   if (d.retiro) { accion(b, 'confirmar_retiro', { p_pedido: d.retiro }); return; }
   if (d.confirmo) { accion(b, 'confirmar_problema', { p_problema: d.confirmo, p_ok: true }); return; }
   if (d.nollego) {
-    if (confirm('¿Avisar que no lo recibiste? Red Delivery lo va a revisar.')) accion(b, 'confirmar_problema', { p_problema: d.nollego, p_ok: false });
+    if (await confirmar('¿Avisar que no lo recibiste? Red Delivery lo va a revisar.')) accion(b, 'confirmar_problema', { p_problema: d.nollego, p_ok: false });
     return;
   }
   if (d.version) { abrirVersion(d.version); return; }

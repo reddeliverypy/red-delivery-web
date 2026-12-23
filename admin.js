@@ -1,5 +1,6 @@
 // Panel de administración de Red Delivery (solo para el rol admin)
 import { sb, ASUNCION, gs, ESTADOS, esc, mensajeError } from './config.js';
+import { avisar, confirmar, pedirTexto } from './dialogos.js';
 
 const $ = id => document.getElementById(id);
 const fecha = t => t ? new Date(t).toLocaleString('es-PY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Asuncion' }) : '—';
@@ -112,7 +113,7 @@ function mostrar() {
   ({ vivo: enVivo, drivers: drivers, comercios: comercios, cierres: cierres, problemas: problemas, ajustes: ajustes })[vista]();
 }
 
-function error(e) { alert(mensajeError(e)); }
+function error(e) { avisar(mensajeError(e)); }
 
 function abrirModal(html) { $('modal-cont').innerHTML = html; $('modal').classList.remove('oculto'); }
 function cerrarModal() { $('modal').classList.add('oculto'); $('modal-cont').innerHTML = ''; }
@@ -194,13 +195,13 @@ async function enVivo() {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.resolver) { formResolver(b.dataset.resolver, b.dataset.num, cargar); return; }
     if (b.dataset.liberar) {
-      const motivo = prompt(`Liberar el pedido #${b.dataset.num}: se le saca al driver y se busca otro.\nMotivo (queda registrado):`, 'El driver no aparece');
+      const motivo = await pedirTexto(`Liberar el pedido #${b.dataset.num}: se le saca al driver y se busca otro.\nMotivo (queda registrado):`, 'El driver no aparece');
       if (motivo === null) return;
       const { error: e } = await sb.rpc('liberar_pedido', { p_pedido: b.dataset.liberar, p_motivo: motivo });
       if (e) return error(e);
     }
     if (b.dataset.cancelar) {
-      const motivo = prompt(`Cancelar el pedido #${b.dataset.num}. No se cobra al comercio ni se paga al driver.\nMotivo (lo ven el comercio y el cliente):`, '');
+      const motivo = await pedirTexto(`Cancelar el pedido #${b.dataset.num}. No se cobra al comercio ni se paga al driver.\nMotivo (lo ven el comercio y el cliente):`, '');
       if (motivo === null) return;
       const { error: e } = await sb.rpc('admin_cancelar_pedido', { p_pedido: b.dataset.cancelar, p_motivo: motivo });
       if (e) return error(e);
@@ -265,7 +266,7 @@ async function drivers() {
     }
     if (b.dataset.doc) {
       let nota = null;
-      if (b.dataset.est === 'rechazado') { nota = prompt('¿Por qué se rechaza? (lo ve el driver)', 'La foto no se ve clara'); if (nota === null) return; }
+      if (b.dataset.est === 'rechazado') { nota = await pedirTexto('¿Por qué se rechaza? (lo ve el driver)', 'La foto no se ve clara'); if (nota === null) return; }
       const { error: e2 } = await sb.from('documentos_driver').update({ estado: b.dataset.est, nota_admin: nota }).eq('id', b.dataset.doc);
       if (e2) return error(e2);
       drivers();
@@ -278,7 +279,7 @@ async function drivers() {
     }
     if (b.dataset.drv) {
       let motivo = null;
-      if (b.dataset.est === 'suspendido') { motivo = prompt('Motivo de la suspensión (lo ve el driver)'); if (motivo === null) return; }
+      if (b.dataset.est === 'suspendido') { motivo = await pedirTexto('Motivo de la suspensión (lo ve el driver)'); if (motivo === null) return; }
       const cambios = { estado: b.dataset.est, motivo_suspension: motivo };
       if (b.dataset.est === 'suspendido') cambios.conectado = false;
       const { error: e2 } = await sb.from('drivers').update(cambios).eq('id', b.dataset.drv);
@@ -327,7 +328,7 @@ async function comercios() {
     if (b.id === 'nuevo-comercio') return formComercio(null);
     if (b.dataset.editar) return formComercio(data.find(c => c.id === b.dataset.editar));
     if (b.dataset.vincular) {
-      const email = prompt('Mail de la cuenta del comercio.\nPrimero creala en Supabase → Authentication → Add user.');
+      const email = await pedirTexto('Mail de la cuenta del comercio.\nPrimero creala en Supabase → Authentication → Add user.');
       if (!email) return;
       const { error: e2 } = await sb.rpc('vincular_usuario_comercio', { p_email: email, p_comercio: b.dataset.vincular, p_rol_local: 'dueno' });
       if (e2) return error(e2);
@@ -335,7 +336,7 @@ async function comercios() {
     }
     if (b.dataset.com) {
       let motivo = null;
-      if (b.dataset.est === 'bloqueado') { motivo = prompt('Motivo del bloqueo (lo ve el comercio)'); if (motivo === null) return; }
+      if (b.dataset.est === 'bloqueado') { motivo = await pedirTexto('Motivo del bloqueo (lo ve el comercio)'); if (motivo === null) return; }
       const { error: e2 } = await sb.from('comercios').update({ estado: b.dataset.est, motivo_bloqueo: motivo }).eq('id', b.dataset.com);
       if (e2) return error(e2);
       comercios();
@@ -402,21 +403,21 @@ async function cierres() {
   $('vista').onclick = async ev => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.id === 'cerrar-ahora') {
-      if (!confirm('¿Armar ahora el cierre de todos los comercios con pedidos entregados sin cerrar?')) return;
+      if (!await confirmar('¿Armar ahora el cierre de todos los comercios con pedidos entregados sin cerrar?')) return;
       const { data: n, error: e2 } = await sb.rpc('generar_cierres', { p_forzar: true, p_comercio: null });
       if (e2) return error(e2);
-      alert(`Cierres creados: ${n}`); contadores(); cierres();
+      avisar(`Cierres creados: ${n}`); contadores(); cierres();
     }
     if (b.dataset.wa) {
       const c = data.find(x => x.id === b.dataset.wa), tel = telWhatsApp(c.comercios?.telefono);
-      if (!tel) return alert('Ese comercio no tiene un celular cargado. Cargalo en Comercios → Editar.');
+      if (!tel) return avisar('Ese comercio no tiene un celular cargado. Cargalo en Comercios → Editar.');
       const suyos = (detalle || []).filter(p => p.cierre_id === c.id);
       const renglones = suyos.slice(0, 40).map(p => `#${p.numero} ${p.cliente_nombre}: servicio ${gs(p.comision_comercio)} + driver ${gs(p.comision_driver)}`).join('\n') + (suyos.length > 40 ? `\n…y ${suyos.length - 40} más, en tu panel` : '');
       const texto = `Hola! Ya salió el cierre N° ${c.numero} de ${c.comercios.nombre}: ${gs(c.total)}.\n${c.dias ? `Entran todos los pedidos del ${c.dias}.\n` : ''}Tenés tiempo de pagar hasta el ${fecha(c.vence_en).replace(',', ' a las').replace('12:00', '12:00 del mediodía')}.\n\nDetalle por pedido:\n${renglones}\n\nTu servicio: ${gs(c.total_comision)}\nComisión del driver, que ya te quedó: ${gs(c.total_comision_driver)}${c.total_descuentos > 0 ? `\nComida que cubrimos: - ${gs(c.total_descuentos)}` : ''}\n*Total a transferir: ${gs(c.total)}*\n\nTambién lo ves en tu panel, en "Mis cierres".`;
       window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
     }
     if (b.id === 'correo-config') {
-      const url = prompt('Pegá la dirección de la aplicación web de Google (termina en /exec):');
+      const url = await pedirTexto('Pegá la dirección de la aplicación web de Google (termina en /exec):');
       if (!url) return;
       const { error: e2 } = await sb.rpc('admin_guardar_correo', { p_url: url });
       if (e2) return error(e2);
@@ -425,10 +426,10 @@ async function cierres() {
     if (b.id === 'correo-probar') {
       const { data: ok, error: e2 } = await sb.rpc('admin_probar_correo');
       if (e2) return error(e2);
-      alert(ok ? 'Mandado. Fijate en tu correo en un minuto.' : 'No se pudo mandar.');
+      avisar(ok ? 'Mandado. Fijate en tu correo en un minuto.' : 'No se pudo mandar.');
     }
     if (b.dataset.pagado) {
-      if (!confirm('¿Confirmás que recibiste la transferencia de este cierre?')) return;
+      if (!await confirmar('¿Confirmás que recibiste la transferencia de este cierre?')) return;
       const { error: e2 } = await sb.rpc('marcar_cierre_pagado', { p_cierre: b.dataset.pagado });
       if (e2) return error(e2);
       contadores(); cierres();
@@ -547,17 +548,17 @@ async function problemas() {
       window.open(u.signedUrl, '_blank', 'noopener');
     }
     if (d.cambiar) return formResolver(d.cambiar, d.num, problemas);
-    if (d.aprobar && confirm('¿Aprobar? La comida se descuenta del próximo cierre del local.')) return llamar('admin_resolver_accidente', { p_problema: d.aprobar, p_aprobar: true, p_nota: null });
+    if (d.aprobar && await confirmar('¿Aprobar? La comida se descuenta del próximo cierre del local.')) return llamar('admin_resolver_accidente', { p_problema: d.aprobar, p_aprobar: true, p_nota: null });
     if (d.rechazar) {
-      const nota = prompt('¿Por qué se rechaza? La comida la cubre el driver.', '');
+      const nota = await pedirTexto('¿Por qué se rechaza? La comida la cubre el driver.', '');
       if (nota !== null) return llamar('admin_resolver_accidente', { p_problema: d.rechazar, p_aprobar: false, p_nota: nota });
     }
     if (d.cerrar) {
-      const nota = prompt('Cerrar el caso: los dos ya arreglaron la plata.\nNota (queda registrada):', '');
+      const nota = await pedirTexto('Cerrar el caso: los dos ya arreglaron la plata.\nNota (queda registrada):', '');
       if (nota !== null) return llamar('admin_cerrar_problema', { p_problema: d.cerrar, p_nota: nota });
     }
     if (d.visto) return llamar('admin_reclamo_visto', { p_problema: d.visto });
-    if (d.perdonar && confirm('¿Permitir que este cliente vuelva a pagar en efectivo?')) return llamar('admin_quitar_restriccion', { p_problema: d.perdonar });
+    if (d.perdonar && await confirmar('¿Permitir que este cliente vuelva a pagar en efectivo?')) return llamar('admin_quitar_restriccion', { p_problema: d.perdonar });
   };
 }
 // ---------------------------------------------------------------- AJUSTES
@@ -588,10 +589,10 @@ async function ajustes() {
   $('a-guardar').onclick = async () => {
     const cambios = Object.fromEntries(CAMPOS.map(([k, , tipo]) => [k, tipo === 'time' ? $(`a-${k}`).value : Number($(`a-${k}`).value)]));
     if (Object.values(cambios).some(v => typeof v === 'string' ? !v : !Number.isFinite(v) || v < 0)) { $('a-error').textContent = 'Revisá los números.'; return; }
-    if (!confirm('¿Guardar las reglas nuevas?')) return;
+    if (!await confirmar('¿Guardar las reglas nuevas?')) return;
     const { error: e2 } = await sb.from('ajustes').update({ ...cambios, actualizado_en: new Date().toISOString() }).eq('id', 1);
     if (e2) { $('a-error').textContent = mensajeError(e2); return; }
-    alert('Guardado.'); ajustes();
+    avisar('Guardado.'); ajustes();
   };
 }
 
