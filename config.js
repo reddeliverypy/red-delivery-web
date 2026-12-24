@@ -1,6 +1,6 @@
 // Configuración común de la web de Red Delivery.
 // La "publishable key" es pública a propósito: la seguridad la ponen las reglas de la base (RLS).
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from './supabase-2.121.0.js';
 
 export const SUPABASE_URL = 'https://awqpinlrnzbblnaxkpni.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_po5w35hdoekktkPC63SCDA_71sZdJ8R';
