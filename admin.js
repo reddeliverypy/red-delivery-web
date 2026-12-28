@@ -244,7 +244,7 @@ async function drivers() {
         <div class="dato">Cuenta (opcional): ${esc([d.banco, d.cuenta_numero, d.cuenta_titular].filter(Boolean).join(' · ') || '—')}</div>
         <div class="dato">Últimos 30 días: llega al local en ${resumen[d.id]?.llegada_minutos ?? '—'} min · pedidos que dejó: ${resumen[d.id]?.pedidos_que_dejo ?? 0} · problemas a su cargo: ${resumen[d.id]?.problemas_del_driver ?? 0}</div>
         <div class="dato">${d.seguro_delivery_en ? '✓ Confirmó que su seguro cubre delivery' : '<b>Falta que confirme que su seguro cubre delivery</b>'}</div>
-        <div class="dato">Seguro vence: ${d.seguro_vence || '—'} ${d.motivo_suspension ? `· Motivo: ${esc(d.motivo_suspension)}` : ''}</div>
+        <div class="dato">${!d.seguro_vence ? '<b style="color:var(--rojo)">⚠ Falta la fecha del seguro: no se puede conectar.</b>' : d.seguro_vence < new Date().toLocaleDateString('sv', { timeZone: 'America/Asuncion' }) ? '<b style="color:var(--rojo)">⚠ Seguro vencido: no se puede conectar.</b>' : ''} Seguro vence: ${d.seguro_vence || '—'} ${d.motivo_suspension ? `· Motivo: ${esc(d.motivo_suspension)}` : ''}</div>
       </div>
       <div class="ficha"><table>${docs}</table>
         <p class="fila" style="margin-top:.6rem;align-items:center">
