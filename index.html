@@ -72,7 +72,7 @@
       if (!mail) { $('error').textContent = 'Escribí tu mail arriba y tocá de nuevo "Olvidé mi contraseña".'; return; }
       const { error } = await sb.auth.resetPasswordForEmail(mail, { redirectTo: BASE_WEB + 'clave.html' });
       $('error').innerHTML = error ? mensajeError(error)
-        : '<span class="ok">Si ese mail tiene cuenta, te llegó un correo para crear una contraseña nueva.</span>';
+        : '<span class="ok">Si ese mail tiene cuenta, te llegó un correo para crear una contraseña nueva. ¿No lo ves en unos minutos? Mirá en <b>correo no deseado</b> (spam).</span>';
     });
 
     seguir();
