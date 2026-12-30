@@ -38,9 +38,9 @@
         <label for="clave2">Repetí la contraseña</label>
         <input id="clave2" type="password" autocomplete="new-password" minlength="8" required>
 
+        <label class="check" style="margin-top:1rem"><input type="checkbox" id="acepto" required><span>Leí y acepto los <a href="terminos.html" target="_blank">Términos y condiciones</a> y la <a href="privacidad.html" target="_blank">Política de privacidad</a>.</span></label>
         <div id="error" class="error"></div>
         <p><button class="boton ancho" id="enviar">Registrar mi local</button></p>
-        <p class="ayuda">Al registrarte aceptás que Red Delivery guarde los datos de tu local y de los pedidos para prestar el servicio.</p>
       </form>
     </div>
 
@@ -90,6 +90,7 @@
           emailRedirectTo: BASE_WEB + 'index.html',
           data: {
             rol: 'comercio',
+            terminos: '2026-12-30',   // fecha del texto que aceptó
             local: { nombre: $('nombre').value.trim(), direccion: $('direccion').value.trim(), telefono: $('telefono').value.trim(), lat, lng },
           },
         },

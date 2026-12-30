@@ -2,6 +2,7 @@
 import { sb, BASE_LINK, ASUNCION, gs, ESTADOS, esc, kmPorCalle, leerCoordenadas, mensajeError, kmAprox, textoEta } from './config.js';
 import { confirmar } from './dialogos.js';
 import { crearExcel, descargar } from './excel.js';
+import { pedirAceptacion, htmlBases, htmlAceptada, imprimirBases } from './bases.js';
 
 const $ = id => document.getElementById(id);
 const FINALES = ['entregado', 'cancelado'];
@@ -32,6 +33,7 @@ let previos = null;      // estado anterior de cada pedido, para avisar los camb
 let problemas = {};      // problema abierto de cada pedido
 let previosProb = null;  // para avisar cuando aparece o cambia un problema
 let local = { abierto: true, frenado: false, salidas: {} };   // horario y bloqueos (los decide la base)
+let bases = null;        // bases y condiciones vigentes y si el local ya las aceptó (null = no hay)
 let desfase = 0;         // diferencia entre el reloj del servidor y el de esta compu
 
 // ---------------------------------------------------------------- inicio
@@ -83,7 +85,8 @@ function pintarRelojes() {
 
 function pintarLocal() {
   $('horario').textContent = local.horario || '';
-  const motivo = !local.abierto ? local.horario : local.frenado ? 'Tenés un problema sin confirmar. Confirmalo en "En curso" para volver a pedir drivers.' : '';
+  const motivo = bases?.falta ? (aCargo() ? 'Primero leé y aceptá las bases y condiciones, arriba.' : 'Falta que el encargado del local entre y acepte las bases y condiciones.')
+    : !local.abierto ? local.horario : local.frenado ? 'Tenés un problema sin confirmar. Confirmalo en "En curso" para volver a pedir drivers.' : '';
   $('crear').disabled = !!motivo;
   $('no-crear').textContent = motivo;
 }
@@ -92,6 +95,7 @@ function elegirComercio() {
   document.querySelectorAll('[data-vista="cierres"], [data-vista="reportes"], [data-vista="equipo"]').forEach(b => b.classList.toggle('oculto', !aCargo()));
   if (['cierres', 'reportes', 'equipo'].includes(vista)) document.querySelector('[data-vista="curso"]').click();
   cargarProductos();
+  bases = null; cargarBases();
   const avisos = [];
   if (actual.estado === 'pendiente') avisos.push('<b>Tu local está en revisión.</b> Te avisamos cuando esté activo; mientras tanto no se pueden pedir drivers.');
   if (actual.estado === 'bloqueado') avisos.push(!aCargo() ? '<b>Tu local está en pausa:</b> no se pueden pedir drivers. Avisale al encargado.' : `<b>Tu local está bloqueado:</b> no se pueden pedir drivers. ${esc(actual.motivo_bloqueo || 'Comunicate con Red Delivery.')}`);
@@ -99,6 +103,27 @@ function elegirComercio() {
   avisos.length ? avisar(avisos.join('<br>')) : $('aviso').classList.add('oculto');
   cargarPedidos();
 }
+
+// ---------------------------------------------------------------- bases y condiciones
+async function cargarBases() {
+  const id = actual.id;
+  $('bases').classList.add('oculto'); $('mis-bases').classList.add('oculto');
+  const { data } = await sb.rpc('bases_local', { p_comercio: id });
+  if (id !== actual.id) return;
+  bases = data || null;
+  pintarLocal();
+  if (!bases || !aCargo()) return;
+  if (!bases.falta) { $('mis-bases').classList.remove('oculto'); return; }
+  pedirAceptacion($('bases'), actual, bases, () => { toast('✅ Listo, ya aceptaste las bases y condiciones.'); cargarBases(); });
+  $('bases').classList.remove('oculto');
+}
+
+$('mis-bases').addEventListener('click', () => {
+  abrirModal(`${htmlBases(bases.texto)}<hr>${htmlAceptada(actual, bases)}
+    <p class="fila"><button class="boton sec" id="cerrar-bases">Volver</button><button class="boton" id="guardar-bases">Imprimir o guardar en PDF</button></p>`);
+  $('cerrar-bases').onclick = cerrarModal;
+  $('guardar-bases').onclick = () => { if (!imprimirBases(actual, bases)) toast('⚠️ El navegador no dejó abrir la hoja. Permití las ventanas emergentes y probá de nuevo.'); };
+});
 
 function avisar(html) {
   $('aviso').innerHTML = html;
@@ -137,7 +162,7 @@ $('form').addEventListener('submit', async ev => {
     p_notas: $('notas').value,
   });
   pintarLocal();
-  if (error) { $('error').textContent = mensajeError(error); return; }
+  if (error) { $('error').textContent = mensajeError(error); if (/Bases y condiciones/.test(error.message)) cargarBases(); return; }
   const nombre = $('cliente').value.trim(), detalle = $('detalle').value.trim();
   if (detalle) sb.rpc('detallar_pedido', { p_pedido: data.id, p_detalle: detalle }).then(r => { if (r.error) toast('⚠️ El pedido se creó, pero no se guardó qué pidió.'); cargarProductos(); cargarPedidos(); });
   $('form').reset();
@@ -548,11 +573,12 @@ function tablaDetalle(pedidos) {
 
 async function pintarCierres() {
   const campos = 'numero, cliente_nombre, entregado_en, comision_comercio, comision_driver, cierre_id';
-  const [ci, sc, de, px] = await Promise.all([
+  const [ci, sc, de, px, dt] = await Promise.all([
     sb.from('cierres').select('*, cierre_descuentos(monto, descuentos(concepto))').eq('comercio_id', actual.id).order('numero', { ascending: false }).limit(50),
     sb.from('pedidos').select(campos).eq('comercio_id', actual.id).eq('estado', 'entregado').is('cierre_id', null).order('numero'),
     sb.from('descuentos').select('concepto, monto, usado').eq('comercio_id', actual.id),
     sb.rpc('proximo_cierre', { p_comercio: actual.id }),
+    sb.rpc('datos_para_transferir'),
   ]);
   if (vista !== 'cierres') return;
   if (ci.error) { $('lista').innerHTML = `<div class="error">${esc(mensajeError(ci.error))}</div>`; return; }
@@ -575,6 +601,11 @@ async function pintarCierres() {
   const clase = { pendiente: 'esperando_ubicacion', pagado: 'entregado', vencido: 'cancelado' };
   $('lista').innerHTML = `
     <p class="ayuda">Cada cierre junta todos los pedidos de ${enDias(ajustes.horas_cierre)} y sale a las ${String(ajustes.hora_cierre).slice(0, 5)} del día siguiente. Pagás hasta las ${String(ajustes.hora_pago).slice(0, 5)}, ${enDias(ajustes.horas_para_rendir)} después de que sale; si no, no se pueden pedir drivers hasta ponerse al día.</p>
+    <div class="tarjeta" style="background:var(--fondo);margin-bottom:.75rem">
+      <b>Datos para transferir</b>
+      <p style="white-space:pre-wrap;margin:.4rem 0 0">${dt.data ? esc(dt.data) : 'Escribinos a reddeliverypy@gmail.com y te pasamos los datos de la cuenta.'}</p>
+      ${/^Alias: /m.test(dt.data || '') ? `<button class="boton sec chico" type="button" style="margin-top:.5rem" data-copiar="${esc(dt.data.match(/^Alias: (.*)$/m)[1])}">Copiar alias</button>` : ''}
+    </div>
     <div class="tarjeta" style="background:var(--fondo);margin-bottom:.75rem">
       <b>Acumulado para el próximo cierre</b> · ${plural(sinCerrar.length, 'pedido', 'pedidos')}
       ${px.data ? `<ul class="fechas-cierre">
@@ -749,6 +780,7 @@ $('lista').addEventListener('click', async ev => {
     return;
   }
   const d = b.dataset;
+  if (d.copiar) { copiar(d.copiar, b); return; }
   if (d.dias) { repDias = Number(d.dias); pintarReportes(); return; }
   if (d.clientes) { descargarClientes(b); return; }
   if (d.invitar) { mostrarInvitacion(d.invitar); return; }

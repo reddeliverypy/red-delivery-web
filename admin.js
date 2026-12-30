@@ -218,7 +218,7 @@ async function enVivo() {
 async function drivers() {
   $('vista').innerHTML = '<div class="vacio">Cargando…</div>';
   const [{ data, error: e }, mails, res] = await Promise.all([
-    sb.from('drivers').select('*, documentos_driver(*)').order('creado_en', { ascending: false }),
+    sb.from('drivers').select('*, documentos_driver(*), avisos_driver(tipo, texto, creado_en)').is('borrado_en', null).order('creado_en', { ascending: false }),
     sb.rpc('mails_de_drivers'),
     sb.rpc('resumen_drivers'),
   ]);
@@ -243,6 +243,7 @@ async function drivers() {
         <div class="dato">${esc(d.vehiculo)} ${esc([d.marca, d.color].filter(Boolean).join(' '))} · chapa ${esc(d.chapa || '—')}</div>
         <div class="dato">Cuenta (opcional): ${esc([d.banco, d.cuenta_numero, d.cuenta_titular].filter(Boolean).join(' · ') || '—')}</div>
         <div class="dato">Últimos 30 días: llega al local en ${resumen[d.id]?.llegada_minutos ?? '—'} min · pedidos que dejó: ${resumen[d.id]?.pedidos_que_dejo ?? 0} · problemas a su cargo: ${resumen[d.id]?.problemas_del_driver ?? 0}</div>
+        ${(d.avisos_driver || []).filter(x => Date.now() - new Date(x.creado_en) < 30 * 864e5).sort((x, y) => y.creado_en.localeCompare(x.creado_en)).map(x => `<div class="dato">${x.tipo === 'suspension' ? '⛔' : '⚠'} ${new Date(x.creado_en).toLocaleDateString('es-PY', { day: '2-digit', month: '2-digit' })}: ${esc(x.texto)}</div>`).join('')}
         <div class="dato">${d.seguro_delivery_en ? '✓ Confirmó que su seguro cubre delivery' : '<b>Falta que confirme que su seguro cubre delivery</b>'}</div>
         <div class="dato">${!d.seguro_vence ? '<b style="color:var(--rojo)">⚠ Falta la fecha del seguro: no se puede conectar.</b>' : d.seguro_vence < new Date().toLocaleDateString('sv', { timeZone: 'America/Asuncion' }) ? '<b style="color:var(--rojo)">⚠ Seguro vencido: no se puede conectar.</b>' : ''} Seguro vence: ${d.seguro_vence || '—'} ${d.motivo_suspension ? `· Motivo: ${esc(d.motivo_suspension)}` : ''}</div>
       </div>
@@ -251,7 +252,7 @@ async function drivers() {
           <span style="flex:0 0 auto">Seguro vence:</span><input type="date" id="seg-${d.id}" value="${d.seguro_vence || ''}" style="flex:0 0 170px">
           <button class="boton sec chico" style="flex:0 0 auto" data-seguro="${d.id}">Guardar fecha</button>
           <span class="espacio"></span>
-          ${d.estado !== 'aprobado' ? `<button class="boton verde chico" style="flex:0 0 auto" data-drv="${d.id}" data-est="aprobado">Aprobar driver</button>` : ''}
+          ${d.estado !== 'aprobado' ? `<button class="boton verde chico" style="flex:0 0 auto" data-drv="${d.id}" data-est="aprobado">${d.estado === 'suspendido' ? 'Reactivar' : 'Aprobar driver'}</button>` : ''}
           ${d.estado !== 'suspendido' ? `<button class="boton chico" style="flex:0 0 auto;background:var(--rojo)" data-drv="${d.id}" data-est="suspendido">Suspender</button>` : ''}
         </p></div>
     </div>`;
@@ -292,16 +293,25 @@ async function drivers() {
 // ---------------------------------------------------------------- COMERCIOS
 async function comercios() {
   $('vista').innerHTML = '<div class="vacio">Cargando…</div>';
-  const [{ data, error: e }, usuarios, res] = await Promise.all([
+  const [{ data, error: e }, usuarios, res, vig, ace] = await Promise.all([
     sb.from('comercios').select('*').order('nombre'),
     sb.rpc('usuarios_de_comercios'),
     sb.rpc('resumen_comercios'),
+    sb.from('bases_locales').select('version').order('version', { ascending: false }).limit(1),
+    sb.from('aceptaciones_local').select('*').order('version'),
   ]);
   if (e) { $('vista').innerHTML = `<div class="error">${esc(mensajeError(e))}</div>`; return; }
   const resumen = Object.fromEntries((res.data || []).map(r => [r.comercio_id, r]));
   const metricas = c => {
     const r = resumen[c.id] || {}, rojo = (t, mal) => mal ? `<b style="color:var(--rojo)">${t}</b>` : t;
     return `Últimos 30 días: espera ${rojo(r.espera_minutos == null ? '—' : `${r.espera_minutos} min`, r.espera_minutos >= 10)} · ${rojo(`drivers que se fueron por demora: ${r.drivers_que_se_fueron ?? 0}`, r.drivers_que_se_fueron > 2)} · problemas del local: ${r.problemas_del_local ?? 0}`;
+  };
+  // Bases y condiciones: sin una versión cargada no se muestra nada
+  const version = vig.data?.[0]?.version, ultima = Object.fromEntries((ace.data || []).map(a => [a.comercio_id, a]));
+  const lasBases = c => {
+    if (!version) return '';
+    const a = ultima[c.id], falta = !a || a.version < version;
+    return `<div class="dato">${falta ? `<b style="color:var(--rojo)">⚠ Falta que acepte las bases${a ? ' nuevas' : ''}</b>${a ? '<br>' : ''}` : ''}${a ? `Bases v${a.version} aceptadas el ${new Date(a.aceptado_en).toLocaleDateString('es-PY', { timeZone: 'America/Asuncion' })} por ${esc(a.firmante)} (${a.cargo}, C.I. ${esc(a.cedula)}) · Titular: ${esc(a.titular)}${a.ruc ? ` · RUC ${esc(a.ruc)}` : ' · sin RUC'}` : ''}</div>`;
   };
   const usu = {};
   (usuarios.data || []).forEach(u => { (usu[u.comercio_id] ||= []).push(`${u.email} (${u.rol_local === 'cajero' ? 'operación' : 'encargado'})`); });
@@ -314,6 +324,7 @@ async function comercios() {
         <div class="dato">${esc(c.direccion || '—')} · Tel. ${esc(c.telefono || '—')} ${c.lat == null ? '· <b>sin ubicación</b>' : ''}</div>
         <div class="dato">Usuarios: ${esc((usu[c.id] || []).join(', ') || 'ninguno')}</div>
         <div class="dato">${metricas(c)}</div>
+        ${lasBases(c)}
         ${c.motivo_bloqueo ? `<div class="dato">Motivo: ${esc(c.motivo_bloqueo)}</div>` : ''}</div>
       <div class="acciones">
         <button class="boton sec chico" data-editar="${c.id}">Editar</button>
@@ -375,33 +386,62 @@ function formComercio(c) {
 const telWhatsApp = t => { const d = String(t || '').replace(/\D/g, '').replace(/^595/, '').replace(/^0/, ''); return /^9\d{8}$/.test(d) ? '595' + d : null; };
 
 // ---------------------------------------------------------------- CIERRES
+// Datos para transferir: nombre que ve el local, pregunta, ejemplo y si es obligatorio
+const COBRO = [['Alias', 'Alias', 'cédula, RUC, celular o correo registrado en el banco'], ['Banco', 'Banco', 'nombre del banco', true], ['Cuenta', 'Tipo y número de cuenta', 'Caja de ahorro 123456', true], ['Titular', 'Titular', 'nombre completo', true], ['CI o RUC', 'Cédula o RUC del titular', '', true]];
 async function cierres() {
   $('vista').innerHTML = '<div class="vacio">Cargando…</div>';
-  const { data, error: e } = await sb.from('cierres').select('*, comercios(nombre, telefono)').order('numero', { ascending: false }).limit(200);
+  const { data, error: e } = await sb.from('cierres').select('*, comercios(nombre, telefono), avisos_cierre(tipo, para, texto, creado_en)').order('numero', { ascending: false }).limit(200);
   if (e) { $('vista').innerHTML = `<div class="error">${esc(mensajeError(e))}</div>`; return; }
-  const [{ data: aj }, correo] = await Promise.all([sb.from('ajustes').select('hora_cierre, hora_pago, horas_cierre, horas_para_rendir').single(), sb.rpc('admin_correo_listo')]);
+  const [{ data: aj }, correo, cobro] = await Promise.all([sb.from('ajustes').select('hora_cierre, hora_pago, horas_cierre, horas_para_rendir').single(), sb.rpc('admin_correo_listo'), sb.rpc('datos_para_transferir')]);
   const enDias = h => { const d = Math.max(1, Math.round(h / 24)); return d === 1 ? '1 día' : `${d} días`; };
   const hc = String(aj?.hora_cierre).slice(0, 5), hp = String(aj?.hora_pago).slice(0, 5);
   // El detalle de los que faltan pagar queda listo para el mensaje de WhatsApp
   const deben = data.filter(c => c.estado !== 'pagado').map(c => c.id);
   const { data: detalle } = deben.length ? await sb.from('pedidos').select('numero, cliente_nombre, comision_comercio, comision_driver, cierre_id').in('cierre_id', deben).order('numero') : { data: [] };
+  // Avisos de deuda que salieron solos: se pueden abrir para ver el texto exacto
+  const AVISO = { recordatorio: 'Recordatorio', vencido: 'Aviso de vencido', formal: 'Aviso formal' };
+  const avisosDe = c => (c.avisos_cierre || []).filter(a => AVISO[a.tipo]).sort((a, b) => a.creado_en.localeCompare(b.creado_en));
+  const htmlAvisos = c => avisosDe(c).map(a => `<div class="ayuda">✉ <a href="#" data-aviso="${c.id}|${a.tipo}">${AVISO[a.tipo]}</a>: ${fecha(a.creado_en)}</div>`).join('');
   const porCobrar = data.filter(c => c.estado !== 'pagado').reduce((s, c) => s + Number(c.total), 0);
   $('vista').innerHTML = `<section class="tarjeta">
     <div class="fila" style="align-items:center"><h2 style="margin:0">Cierres de comercios</h2><span class="espacio"></span>
       <button class="boton sec chico" style="flex:0 0 auto" id="cerrar-ahora">Generar cierres ahora</button></div>
     <p class="ayuda">Salen solos a las ${hc}, cada ${enDias(aj?.horas_cierre)}. El comercio paga hasta las ${hp}, ${enDias(aj?.horas_para_rendir)} después; si no, queda bloqueado. Por cobrar: <b>${gs(porCobrar)}</b></p>
     <p class="ayuda">${correo.data ? '✓ Los avisos por correo al dueño están activados.' : '<b>Los avisos por correo todavía no están activados.</b>'} <button class="boton sec chico" id="correo-config">${correo.data ? 'Cambiar' : 'Activar'}</button> ${correo.data ? '<button class="boton sec chico" id="correo-probar">Mandarme una prueba</button>' : ''}</p>
+    <p class="ayuda">${cobro.data ? '✓ Los locales ven tus datos para transferir.' : '<b style="color:var(--rojo)">⚠ Faltan los datos para transferir: los locales no saben a qué cuenta pagar.</b>'} <button class="boton sec chico" id="cobro-config">${cobro.data ? 'Ver o cambiar' : 'Cargar'}</button></p>
     <div class="scroll"><table>
       <tr><th>N°</th><th>Comercio</th><th>Pedidos</th><th class="num">Servicio</th><th class="num">Comisión drivers</th><th class="num">Descuentos</th><th class="num">Total</th><th>Vence</th><th>Estado</th><th></th></tr>
       ${data.map(c => `<tr><td>${c.numero}</td><td>${esc(c.comercios?.nombre)}</td><td>#${c.desde_pedido} a #${c.hasta_pedido} (${c.cantidad})${c.dias ? `<div class="ayuda">${esc(c.dias)}</div>` : ''}</td>
         <td class="num">${gs(c.total_comision)}</td><td class="num">${gs(c.total_comision_driver)}</td><td class="num">${c.total_descuentos > 0 ? `− ${gs(c.total_descuentos)}` : c.total_envios > 0 ? `+ envíos ${gs(c.total_envios)}` : '—'}</td><td class="num"><b>${gs(c.total)}</b></td>
         <td>${fecha(c.vence_en)}</td><td><span class="pastilla ${c.estado === 'pagado' ? 'entregado' : c.estado === 'vencido' ? 'cancelado' : 'esperando_ubicacion'}">${c.estado}</span></td>
-        <td>${c.estado !== 'pagado' ? `<button class="boton verde chico" data-pagado="${c.id}">Marcar pagado</button> <button class="boton sec chico" data-wa="${c.id}">Avisar por WhatsApp</button><div class="ayuda">${c.avisado_en ? `Correo enviado: ${fecha(c.avisado_en)}` : 'Sin correo'}</div>` : fecha(c.pagado_en)}</td></tr>`).join('')
+        <td>${c.estado !== 'pagado' ? `<button class="boton verde chico" data-pagado="${c.id}">Marcar pagado</button> <button class="boton sec chico" data-wa="${c.id}">Avisar por WhatsApp</button><div class="ayuda">${c.avisado_en ? `Correo enviado: ${fecha(c.avisado_en)}` : 'Sin correo'}</div>` : fecha(c.pagado_en)}${htmlAvisos(c)}</td></tr>`).join('')
         || '<tr><td colspan="10" class="vacio">Todavía no hay cierres.</td></tr>'}
     </table></div></section>`;
 
   $('vista').onclick = async ev => {
+    const av = ev.target.closest('[data-aviso]');
+    if (av) {
+      ev.preventDefault();
+      const [id, tipo] = av.dataset.aviso.split('|'), a = data.find(c => c.id === id).avisos_cierre.find(x => x.tipo === tipo);
+      abrirModal(`<h2>${AVISO[tipo]}</h2><p class="ayuda">Enviado el ${fecha(a.creado_en)} a ${esc(a.para)}</p><p style="white-space:pre-wrap">${esc(a.texto)}</p>`);
+      return;
+    }
     const b = ev.target.closest('button'); if (!b) return;
+    if (b.id === 'cobro-config') {
+      const guardado = Object.fromEntries(String(cobro.data || '').split('\n').map(l => l.match(/^([^:]+): (.*)$/)).filter(Boolean).map(m => [m[1], m[2]]));
+      abrirModal(`<h2>Datos para transferir</h2><p class="ayuda">Los ven los encargados de los locales, en su panel y en los correos del cierre. Revisalos bien antes de guardar.</p>
+        ${COBRO.map(([k, t, ej, falta], n) => `<label for="cobro-${n}">${t}${falta ? '' : ' <span class="ayuda">(opcional)</span>'}</label><input id="cobro-${n}" maxlength="80" autocomplete="off" placeholder="${ej}" value="${esc(guardado[k] || '')}">`).join('')}
+        <div id="cobro-error" class="error"></div><p class="fila"><button class="boton sec" id="cobro-volver">Volver</button><button class="boton" id="cobro-guardar">Guardar</button></p>`);
+      $('cobro-volver').onclick = cerrarModal;
+      $('cobro-guardar').onclick = async () => {
+        const v = COBRO.map((c, n) => $(`cobro-${n}`).value.replace(/\s+/g, ' ').trim()), f = COBRO.find((c, n) => c[3] && !v[n]);
+        if (f) { $('cobro-error').textContent = `Falta completar: ${f[1]}`; return; }
+        const { error: e2 } = await sb.rpc('admin_datos_cobro', { p_texto: COBRO.map((c, n) => v[n] && `${c[0]}: ${v[n]}`).filter(Boolean).join('\n') });
+        if (e2) { $('cobro-error').textContent = mensajeError(e2); return; }
+        cerrarModal(); cierres();
+      };
+      return;
+    }
     if (b.id === 'cerrar-ahora') {
       if (!await confirmar('¿Armar ahora el cierre de todos los comercios con pedidos entregados sin cerrar?')) return;
       const { data: n, error: e2 } = await sb.rpc('generar_cierres', { p_forzar: true, p_comercio: null });
@@ -573,8 +613,12 @@ const CAMPOS = [
   ['minutos_bloqueo_local', 'Minutos del local para confirmar un problema'], ['minutos_reclamo_entrega', 'Minutos desde el retiro para avisar "no entrega"'],
   ['radio_1_km', 'Buscar driver primero a (km)', 'km'], ['radio_2_km', 'Después hasta (km)', 'km'], ['radio_oferta_km', 'Y al final hasta (km)', 'km'],
   ['segundos_ampliar', 'Segundos de búsqueda en cada distancia'],
+  ['conducta_dias', 'Días que se cuentan para suspender a un driver'],
+  ['dejados_aviso', 'Pedidos dejados para avisar'], ['dejados_suspende', 'Pedidos dejados para suspender'],
+  ['danados_aviso', 'Pedidos dañados o no entregados para avisar'], ['danados_suspende', 'Pedidos dañados o no entregados para suspender'],
   ['horas_cierre', 'Horas entre cierres (de a 24)'], ['hora_cierre', 'Hora en que sale el cierre', 'time'],
   ['horas_para_rendir', 'Horas para pagar un cierre (de a 24)'], ['hora_pago', 'Se paga hasta las', 'time'],
+  ['dias_aviso_deuda', 'Días sin pagar para el aviso formal de deuda'],
 ];
 async function ajustes() {
   const { data: a, error: e } = await sb.from('ajustes').select('*').single();

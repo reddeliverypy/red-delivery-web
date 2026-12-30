@@ -201,6 +201,9 @@ body.publica {
 .check input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--verde); }
 .problema-caja { margin-top: .6rem; padding: .8rem; border-radius: 12px; border: 2px solid var(--naranja); background: var(--blanco); }
 .problema-caja h3 { font-size: 1.05rem; }
+/* ---------- Bases y condiciones del local ---------- */
+.texto-bases { max-height: 340px; overflow: auto; border: 1px solid var(--borde); border-radius: 10px; padding: .8rem 1rem; background: var(--fondo); font-size: .93rem; }
+.texto-bases h3 { margin-top: 1rem; font-size: 1rem; }
 /* ---------- Primero el precio: grupos del local y total del cliente ---------- */
 .filtros { display: flex; gap: .4rem; flex-wrap: wrap; margin: .6rem 0; }
 .filtros button.activa, .filtros button.activa:hover { background: var(--texto); color: var(--blanco); border-color: var(--texto); }

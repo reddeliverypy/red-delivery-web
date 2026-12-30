@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Red Delivery · Borrar mi cuenta de driver</title>
+  <link rel="stylesheet" href="estilos.css">
+  <link rel="icon" type="image/png" href="img/icono.png">
+  <link rel="apple-touch-icon" href="img/icono.png">
+  <meta name="theme-color" content="#E8590C">
+</head>
+<body class="publica">
+  <div class="barra"><a href="index.html" class="marca" style="text-decoration:none">Red <span>Delivery</span></a></div>
+  <main class="contenedor angosto" style="max-width:520px">
+    <div class="tarjeta" id="formulario">
+      <h1>Borrar mi cuenta de driver</h1>
+      <p>Desde acá podés borrar tu cuenta de la app <b>Red Delivery</b> para drivers. También podés hacerlo desde la app, en <b>Mi perfil → Borrar mi cuenta</b>.</p>
+      <p><b>Qué se borra:</b> tu nombre, cédula, celular, correo, datos de la moto y del banco, tus fotos y documentos, tu ubicación y tus recorridos.</p>
+      <p><b>Qué se guarda:</b> si hiciste pedidos, sus números (fecha, monto y ganancia) por el tiempo que piden las normas contables, sin tu nombre ni tus datos. Las copias de seguridad se renuevan en un máximo de 30 días.</p>
+      <p class="ayuda">Si tenés un pedido en curso o un problema sin resolver, primero hay que cerrarlo. Si tu cuenta está suspendida, escribinos y revisamos tu pedido.</p>
+      <form id="form">
+        <label for="mail">Mail de tu cuenta</label>
+        <input id="mail" type="email" autocomplete="username" required>
+        <label for="clave">Contraseña</label>
+        <input id="clave" type="password" autocomplete="current-password" required>
+        <label class="check" style="margin-top:1rem"><input type="checkbox" id="seguro" required><span>Entiendo que mi cuenta se borra para siempre y no se puede recuperar.</span></label>
+        <div id="error" class="error"></div>
+        <p><button class="boton ancho" id="borrar" style="background:var(--rojo)">Borrar mi cuenta</button></p>
+      </form>
+      <p class="ayuda">¿Olvidaste tu contraseña, no podés entrar o tenés una cuenta de local? Escribinos a <b>reddeliverypy@gmail.com</b> desde el mail de tu cuenta y la borramos nosotros.</p>
+      <p class="ayuda"><a href="privacidad.html">Política de privacidad</a></p>
+    </div>
+    <div class="tarjeta oculto" id="listo">
+      <h1>Tu cuenta fue borrada</h1>
+      <p>Borramos tus datos y tus fotos. Te mandamos un correo para confirmarlo.</p>
+      <p>Ya podés desinstalar la app. ¡Gracias por haber sido parte!</p>
+    </div>
+  </main>
+
+  <script type="module">
+    import { createClient } from './supabase-2.121.0.js';
+    import { SUPABASE_URL, SUPABASE_KEY, mensajeError } from './config.js';
+    const $ = id => document.getElementById(id);
+    // Sesión aparte, solo en esta página: no toca la de un local que esté abierto en el mismo navegador
+    const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'rd-borrar-cuenta' } });
+
+    $('form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      $('error').textContent = '';
+      $('borrar').disabled = true; $('borrar').textContent = 'Borrando…';
+      try {
+        const { data: { user }, error: e1 } = await sb.auth.signInWithPassword({ email: $('mail').value.trim().toLowerCase(), password: $('clave').value });
+        if (e1) throw e1;
+        const { data: puede, error: e2 } = await sb.rpc('preparar_borrado');
+        if (e2) throw e2;
+        if (!puede.ok) throw new Error(puede.mensaje);
+        for (let vuelta = 0; vuelta < 20; vuelta++) {   // de a 100 fotos, hasta que no quede ninguna
+          const { data: fotos, error: e3 } = await sb.storage.from('documentos').list(user.id, { limit: 100 });
+          if (e3) throw e3;
+          if (!fotos.length) break;
+          const { error: e4 } = await sb.storage.from('documentos').remove(fotos.map(f => `${user.id}/${f.name}`));
+          if (e4) throw e4;
+        }
+        const { error: e5 } = await sb.rpc('borrar_mi_cuenta');
+        if (e5) throw e5;
+        $('formulario').classList.add('oculto');
+        $('listo').classList.remove('oculto');
+        window.scrollTo(0, 0);
+      } catch (e) {
+        $('error').textContent = mensajeError(e);
+      }
+      await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+      $('borrar').disabled = false; $('borrar').textContent = 'Borrar mi cuenta';
+    });
+  </script>
+</body>
+</html>
