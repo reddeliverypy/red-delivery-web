@@ -604,7 +604,7 @@ async function problemas() {
 // ---------------------------------------------------------------- AJUSTES
 const CAMPOS = [
   ['tarifa_por_km', 'Envío por km (Gs.)'], ['envio_minimo', 'Envío mínimo (Gs.)'],
-  ['comision_driver', 'Comisión al driver por envío (Gs.)'], ['comision_comercio', 'Servicio al comercio por pedido (Gs.)'],
+  ['comision_driver', 'Comisión al driver por envío, con IVA (Gs.)'], ['comision_comercio', 'Servicio al comercio por pedido, con IVA (Gs.)'],
   ['tope_efectivo', 'Tope de efectivo por pedido (Gs.)'], ['segundos_oferta', 'Segundos para aceptar una oferta'],
   ['hora_desde', 'Atendemos desde', 'time'], ['hora_hasta', 'Atendemos hasta', 'time'],
   ['minutos_espera_local', 'Minutos de espera en el local'], ['minutos_espera_cliente', 'Minutos de espera al cliente'],
